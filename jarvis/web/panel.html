@@ -232,14 +232,19 @@
     <article class="card">
       <div class="card-head">
         <div>
-          <h2>Gemini token usage</h2>
+          <h2 id="usage-title">Token usage</h2>
           <div class="muted" style="font-size:11.5px" id="usage-caption">Requests and tokens over time</div>
         </div>
-        <div class="seg" id="range">
-          <button data-hours="1" data-bucket="15">1h</button>
-          <button data-hours="6" data-bucket="15">6h</button>
-          <button data-hours="24" data-bucket="60" class="active">24h</button>
-          <button data-hours="168" data-bucket="360">7d</button>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="usage-provider" class="search" style="width:auto;margin:0;padding:5px 8px">
+            <option value="">All providers</option>
+          </select>
+          <div class="seg" id="range">
+            <button data-hours="1" data-bucket="15">1h</button>
+            <button data-hours="6" data-bucket="15">6h</button>
+            <button data-hours="24" data-bucket="60" class="active">24h</button>
+            <button data-hours="168" data-bucket="360">7d</button>
+          </div>
         </div>
       </div>
       <div id="token-chart" class="chart"></div>
@@ -308,7 +313,7 @@
   "use strict";
 
   const $ = (selector, root = document) => root.querySelector(selector);
-  const state = { hours: 24, bucket: 60, summary: null, models: null, usage: null, guilds: null, logs: null, search: "" };
+  const state = { hours: 24, bucket: 60, provider: "", summary: null, models: null, usage: null, guilds: null, logs: null, search: "" };
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -435,10 +440,35 @@
   function renderUsage() {
     const usage = state.usage;
     if (!usage) return;
-    const series = usage.series || [];
-    const window = usage.window || {};
+    const provider = state.provider;
+    const select = $("#usage-provider");
+    const providers = [...new Set((usage.totals || []).map((row) => row.provider).filter(Boolean))].sort();
+    select.innerHTML = `<option value="">All providers</option>` + providers.map((name) => `
+      <option value="${esc(name)}"${name === provider ? " selected" : ""}>${esc(name)}</option>
+    `).join("");
+    $("#usage-title").textContent = provider
+      ? `${provider.charAt(0).toUpperCase()}${provider.slice(1)} token usage`
+      : "Token usage";
+
+    const series = (usage.series || []).map((row) => {
+      if (!provider) return row;
+      const models = {};
+      let requests = 0;
+      let tokens = 0;
+      for (const [label, value] of Object.entries(row.models || {})) {
+        if (!label.startsWith(provider + ":")) continue;
+        models[label] = value;
+        requests += Number(value.requests || 0);
+        tokens += Number(value.total_tokens || 0);
+      }
+      return { ...row, models, requests, total_tokens: tokens, errors: 0 };
+    });
+    const window = {
+      requests: series.reduce((sum, row) => sum + Number(row.requests || 0), 0),
+      tokens: series.reduce((sum, row) => sum + Number(row.total_tokens || 0), 0),
+    };
     $("#usage-caption").textContent = `${fmt(window.requests)} requests · ${fmt(window.tokens)} tokens · last ${usage.hours}h`;
-    $("#token-chart").innerHTML = series.length
+    $("#token-chart").innerHTML = series.length && window.requests
       ? lineChart(series, "total_tokens")
       : `<div class="empty">No usage recorded in this window yet.</div>`;
     $("#usage-models").textContent = `${(usage.totals || []).length} model${(usage.totals || []).length === 1 ? "" : "s"}`;
@@ -681,6 +711,11 @@
     state.bucket = Number(button.dataset.bucket);
     $("#range").querySelectorAll("button").forEach((node) => node.classList.toggle("active", node === button));
     loadUsage();
+  });
+
+  $("#usage-provider").addEventListener("change", (event) => {
+    state.provider = event.target.value;
+    renderUsage();
   });
 
   $("#refresh").addEventListener("click", () => loadAll());
