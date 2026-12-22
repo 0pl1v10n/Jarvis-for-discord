@@ -66,7 +66,7 @@ class JarvisBot(discord.Client):
         self.session: aiohttp.ClientSession | None = None
         self.router: ModelRouter | None = None
         self.agent: JarvisAgent | None = None
-        self.usage = UsageTracker(settings.usage_path)
+        self.usage = UsageTracker(getattr(settings, "usage_path", None))
         self.web = None
         self.confirmations = ConfirmationManager(settings)
         self.approvals = ApprovalManager(self)
@@ -93,7 +93,7 @@ class JarvisBot(discord.Client):
         await self.router.initialize(discover=self.settings.auto_discover)
         self.agent = JarvisAgent(self)
 
-        if self.settings.web_enabled:
+        if getattr(self.settings, "web_enabled", False):
             try:
                 from .web import WebPanel
 

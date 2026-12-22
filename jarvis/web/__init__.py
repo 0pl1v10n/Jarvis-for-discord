@@ -57,9 +57,9 @@ class WebPanel:
     def __init__(self, bot):
         self.bot = bot
         self.settings = bot.settings
-        self.host = (self.settings.web_host or "127.0.0.1").strip()
-        self.port = max(1, min(65535, int(self.settings.web_port or 8787)))
-        self.token = (self.settings.web_token or "").strip()
+        self.host = (getattr(self.settings, "web_host", "127.0.0.1") or "127.0.0.1").strip()
+        self.port = max(1, min(65535, int(getattr(self.settings, "web_port", 8787) or 8787)))
+        self.token = (getattr(self.settings, "web_token", "") or "").strip()
         self.app: web.Application | None = None
         self.runner: web.AppRunner | None = None
         self.site: web.TCPSite | None = None
