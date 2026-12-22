@@ -3,16 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jarvis · Control</title>
+<title>Jarvis 3.5 · Control Room</title>
 <style>
   :root {
     color-scheme: dark;
-    --bg: #090b11;
-    --panel: #11141e;
-    --panel-2: #151927;
-    --line: #242a3b;
-    --text: #e8ebf5;
-    --muted: #8b94a8;
+    --bg: #080a10;
+    --side: #0c0f18;
+    --panel: #101420;
+    --panel-2: #151a29;
+    --field: #0a0d15;
+    --line: #22283a;
+    --line-2: #2e3650;
+    --text: #e9ecf5;
+    --muted: #8b94aa;
     --accent: #7c6cff;
     --accent-2: #56d6f5;
     --green: #3ddc97;
@@ -21,86 +24,118 @@
     --radius: 14px;
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
     margin: 0;
     background:
-      radial-gradient(900px 500px at 15% -10%, #1a1640 0%, transparent 60%),
-      radial-gradient(700px 400px at 95% 0%, #0d2b36 0%, transparent 55%),
+      radial-gradient(900px 500px at 20% -10%, #17143a 0%, transparent 60%),
+      radial-gradient(700px 400px at 95% 0%, #0b2630 0%, transparent 55%),
       var(--bg);
     color: var(--text);
     font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    min-height: 100vh;
   }
   h1, h2, h3, p { margin: 0; }
-  h1 { font-size: 20px; letter-spacing: .2px; }
-  h2 { font-size: 15px; font-weight: 650; }
+  h1 { font-size: 19px; letter-spacing: .15px; }
+  h2 { font-size: 14.5px; font-weight: 650; }
   h3 { font-size: 13px; font-weight: 600; }
+  a { color: var(--accent-2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; background: #0a0d15; border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
   .muted { color: var(--muted); }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .hidden { display: none !important; }
 
+  .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+  .sidebar {
+    position: sticky; top: 0; align-self: start; height: 100vh;
+    display: flex; flex-direction: column; gap: 14px;
+    padding: 18px 14px; background: rgba(12, 15, 24, .88);
+    border-right: 1px solid var(--line); backdrop-filter: blur(12px);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; padding: 2px 4px 12px; border-bottom: 1px solid var(--line); }
+  .logo {
+    width: 38px; height: 38px; display: grid; place-items: center; flex-shrink: 0;
+    border-radius: 11px; font-size: 20px;
+    background: linear-gradient(145deg, #7c6cff, #3a2f9e);
+    box-shadow: 0 8px 22px #7c6cff33;
+  }
+  .brand strong { display: block; font-size: 14px; letter-spacing: 1.4px; }
+  .brand small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
+  .nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; flex: 1; }
+  .nav button {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    padding: 9px 11px; border-radius: 9px; border: 1px solid transparent;
+    background: transparent; color: var(--muted); font: 600 12.5px inherit;
+    text-align: left; cursor: pointer; transition: background .12s, color .12s;
+  }
+  .nav button:hover { color: var(--text); background: #131827; }
+  .nav button.active { color: var(--text); background: #191e31; border-color: #2b3350; }
+  .nav button .ico { width: 18px; text-align: center; opacity: .9; }
+  .nav .count { margin-left: auto; font-size: 10.5px; color: var(--amber); }
+  .side-card { border: 1px solid var(--line); border-radius: 11px; padding: 11px 12px; background: #0f1320; font-size: 11.5px; color: var(--muted); }
+  .side-card strong { display: block; color: var(--text); font-size: 12px; margin-bottom: 3px; }
+  .side-line { display: flex; align-items: center; gap: 7px; margin-top: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .main { min-width: 0; display: flex; flex-direction: column; }
   .topbar {
     position: sticky; top: 0; z-index: 20;
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    padding: 14px 24px;
-    background: rgba(9, 11, 17, .78);
-    border-bottom: 1px solid var(--line);
-    backdrop-filter: blur(14px);
+    padding: 13px 24px; background: rgba(8, 10, 16, .82);
+    border-bottom: 1px solid var(--line); backdrop-filter: blur(14px);
   }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .logo {
-    width: 40px; height: 40px; display: grid; place-items: center;
-    border-radius: 12px; font-size: 21px;
-    background: linear-gradient(145deg, #7c6cff, #3a2f9e);
-    box-shadow: 0 8px 24px #7c6cff33;
-  }
-  .brand p { color: var(--muted); font-size: 12px; margin-top: 1px; }
-  .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .topbar p { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
   .pill {
     display: inline-flex; align-items: center; gap: 7px;
-    padding: 6px 11px; border-radius: 999px;
-    border: 1px solid var(--line); background: var(--panel);
-    color: var(--muted); font-size: 12px; white-space: nowrap;
+    padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--muted); font-size: 12px; white-space: nowrap;
   }
   .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
-  .pill.ok .dot { background: var(--green); box-shadow: 0 0 10px var(--green); }
-  .pill.bad .dot { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .pill.ok .dot { background: var(--green); box-shadow: 0 0 9px var(--green); }
+  .pill.bad .dot { background: var(--red); box-shadow: 0 0 9px var(--red); }
+  .pill.warn { color: var(--amber); border-color: #5c4a22; background: #1f1a0d; cursor: pointer; }
+  .pill.warn .dot { background: var(--amber); box-shadow: 0 0 9px var(--amber); }
 
   .btn {
     appearance: none; border: 1px solid var(--line); background: var(--panel-2);
     color: var(--text); border-radius: 9px; padding: 7px 12px;
-    font: 600 12.5px inherit; cursor: pointer; transition: .15s;
+    font: 600 12.5px inherit; cursor: pointer; transition: .13s; white-space: nowrap;
   }
-  .btn:hover { border-color: #3a4260; background: #1a1f30; }
+  .btn:hover { border-color: #3a4260; background: #1a2033; }
   .btn.primary { background: linear-gradient(145deg, #7c6cff, #5f4be6); border-color: #7c6cff; }
   .btn.primary:hover { filter: brightness(1.08); }
   .btn.danger { color: var(--red); }
+  .btn.warn { color: var(--amber); border-color: #5c4a22; }
   .btn.tiny { padding: 4px 8px; font-size: 11.5px; border-radius: 7px; }
-  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; filter: none; }
 
   .switch { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; cursor: pointer; }
   .switch input { accent-color: var(--accent); }
 
-  main { padding: 22px 24px 60px; max-width: 1440px; margin: 0 auto; }
+  main { padding: 20px 24px 70px; max-width: 1420px; width: 100%; margin: 0 auto; }
+  .page { display: block; }
   .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .kpi {
-    padding: 14px 15px; border-radius: var(--radius);
-    background: linear-gradient(180deg, #131725, #10131d);
-    border: 1px solid var(--line);
+    padding: 13px 15px; border-radius: var(--radius);
+    background: linear-gradient(180deg, #121725, #0f131e); border: 1px solid var(--line);
   }
-  .kpi .label { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .7px; }
-  .kpi .value { font-size: 24px; font-weight: 700; margin-top: 4px; letter-spacing: -.4px; }
+  .kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; }
+  .kpi .value { font-size: 20px; font-weight: 700; margin-top: 4px; letter-spacing: -.4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .kpi .sub { color: var(--muted); font-size: 11.5px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .grid { display: grid; gap: 14px; margin-bottom: 14px; }
   .grid.two { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
   .grid.equal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .card {
-    background: linear-gradient(180deg, #121622, #0f121b);
+    background: linear-gradient(180deg, #111624, #0e121c);
     border: 1px solid var(--line); border-radius: var(--radius);
-    padding: 16px 17px;
+    padding: 16px 17px; margin-bottom: 14px; min-width: 0;
   }
-  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .grid > .card { margin-bottom: 0; }
+  .card.flush { padding: 0; overflow: hidden; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .card-head p { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
   .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px; background: #0b0e16; border: 1px solid var(--line); }
   .seg button {
     border: 0; background: transparent; color: var(--muted); font: 600 11.5px inherit;
@@ -111,25 +146,21 @@
   .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
   .chart .axis { fill: var(--muted); font-size: 10px; }
   .chart .gridline { stroke: #222839; stroke-width: 1; }
-  .chart .line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
-  .chart .area { fill: url(#areaGrad); }
-  .chart .dot { fill: #0b0e16; stroke: var(--accent); stroke-width: 2; }
+  .chart .line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .dot { fill: #0b0e16; stroke-width: 2; }
 
-  .bar-row { display: grid; grid-template-columns: minmax(110px, 1.2fr) minmax(80px, 2fr) 64px; gap: 10px; align-items: center; margin: 9px 0; }
+  .bar-row { display: grid; grid-template-columns: minmax(110px, 1.2fr) minmax(80px, 2fr) 74px; gap: 10px; align-items: center; margin: 9px 0; }
   .bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .bar-track { height: 8px; border-radius: 99px; background: #1a1f2e; overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #7c6cff, #56d6f5); }
   .bar-value { text-align: right; color: var(--muted); font-size: 11.5px; }
 
-  .row {
-    display: flex; align-items: center; gap: 10px;
-    padding: 10px 0; border-bottom: 1px solid #1d2230;
-  }
+  .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1b2030; }
   .row:last-child { border-bottom: 0; }
   .row-main { min-width: 0; flex: 1; }
   .row-title { font-size: 12.8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row-sub { color: var(--muted); font-size: 11.3px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .row-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
   .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
   .status-dot.ok { background: var(--green); box-shadow: 0 0 8px #3ddc9766; }
   .status-dot.cool { background: var(--amber); box-shadow: 0 0 8px #f4c95d66; }
@@ -137,41 +168,80 @@
   .tag {
     display: inline-block; padding: 2px 7px; border-radius: 999px;
     background: #1c2234; border: 1px solid #2a3148; color: var(--muted);
-    font-size: 10.5px; white-space: nowrap;
+    font-size: 10.5px; white-space: nowrap; vertical-align: middle;
   }
   .tag.good { color: var(--green); border-color: #225c48; background: #10251d; }
   .tag.warn { color: var(--amber); border-color: #5c4a22; background: #241f10; }
   .tag.bad { color: var(--red); border-color: #5c222b; background: #241012; }
 
-  .search {
-    width: 100%; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--line);
-    background: #0b0e16; color: var(--text); font: inherit; margin-bottom: 8px;
+  .search, input[type=text], input[type=number], input[type=url], select, textarea {
+    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--field); color: var(--text); font: 12.8px inherit; outline: none;
   }
-  .scroll { max-height: 360px; overflow: auto; scrollbar-width: thin; }
-  .scroll::-webkit-scrollbar { width: 8px; }
-  .scroll::-webkit-scrollbar-thumb { background: #2a3148; border-radius: 8px; }
+  input:focus, select:focus, textarea:focus { border-color: #46527a; }
+  textarea { resize: vertical; line-height: 1.55; }
+  .search { margin-bottom: 8px; }
+  .scroll { max-height: 400px; overflow: auto; scrollbar-width: thin; }
+  .scroll::-webkit-scrollbar, .logs::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll::-webkit-scrollbar-thumb, .logs::-webkit-scrollbar-thumb { background: #2a3148; border-radius: 8px; }
 
-  .guild {
-    border: 1px solid var(--line); border-radius: 12px; padding: 14px;
-    background: #0f131d; margin-bottom: 12px;
-  }
+  .guild { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: #0e131e; margin-bottom: 12px; }
+  .guild:last-child { margin-bottom: 0; }
   .guild-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
   .guild-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .guild-icon {
-    width: 34px; height: 34px; border-radius: 9px; object-fit: cover;
-    background: #1c2234; display: grid; place-items: center; font-weight: 700;
-  }
-  .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
-  .form-grid label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 11.5px; }
+  .guild-icon { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; background: #1c2234; display: grid; place-items: center; font-weight: 700; flex-shrink: 0; }
+  .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px 14px; }
+  .form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-grid label.field { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 11.5px; }
   .form-grid label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 12.5px; padding-top: 18px; }
-  .form-grid input[type=number], .form-grid select {
-    width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line);
-    background: #0b0e16; color: var(--text); font: 12.5px inherit;
-  }
   .form-grid input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--accent); }
+  .field-hint { color: var(--muted); font-size: 11px; }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .notice {
+    padding: 10px 12px; border-radius: 10px; border: 1px solid #2c3554;
+    background: #10172a; color: #b9c4de; font-size: 12px; line-height: 1.5;
+  }
+  .notice.warn { border-color: #5c4a22; background: #201a0d; color: #f0d99a; }
+  .notice.bad { border-color: #5c222b; background: #241012; color: #ffb3bf; }
+  .notice.good { border-color: #225c48; background: #10251d; color: #b3f1d5; }
 
-  .logs { max-height: 340px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
-  .log { display: grid; grid-template-columns: 66px 58px minmax(0, 1fr); gap: 8px; padding: 5px 2px; border-bottom: 1px solid #1a1f2c; }
+  .profile-card { border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: #0c101a; }
+  .profile-banner { height: 104px; background: linear-gradient(135deg, #29205f, #12404f); background-size: cover; background-position: center; }
+  .profile-body { padding: 0 15px 14px; }
+  .profile-avatar {
+    width: 72px; height: 72px; border-radius: 50%; margin-top: -36px; border: 4px solid #0c101a;
+    background: #1b2134; object-fit: cover; display: grid; place-items: center; font-size: 26px; font-weight: 700;
+    position: relative; overflow: hidden;
+  }
+  .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .profile-name { font-size: 17px; font-weight: 700; margin-top: 8px; }
+  .profile-bio { color: #c3cade; font-size: 12.5px; margin-top: 6px; white-space: pre-wrap; }
+  .status-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .choice {
+    text-align: left; border: 1px solid var(--line); background: #0d111b; color: var(--text);
+    border-radius: 10px; padding: 9px 10px; cursor: pointer; font: inherit;
+  }
+  .choice:hover { border-color: var(--line-2); }
+  .choice.active { border-color: var(--accent); background: #181b35; }
+  .choice strong { display: flex; align-items: center; gap: 6px; font-size: 12.3px; }
+  .choice small { display: block; color: var(--muted); font-size: 10.8px; margin-top: 3px; line-height: 1.3; }
+  .dot-online { background: var(--green); }
+  .dot-idle { background: var(--amber); }
+  .dot-dnd { background: var(--red); }
+  .dot-invisible { background: #7d869a; }
+  .upload-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .upload-box { border: 1px dashed var(--line-2); border-radius: 10px; padding: 10px 11px; background: #0c1019; }
+  .upload-box label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+  .upload-box input[type=file] { width: 100%; color: var(--muted); font-size: 11.5px; margin-bottom: 7px; }
+  .ai-field { border: 1px solid var(--line); border-radius: 10px; padding: 10px 11px; background: #0d111b; display: flex; flex-direction: column; gap: 5px; }
+  .ai-field .ai-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--text); font-size: 12px; font-weight: 600; }
+  .ai-field small { color: var(--muted); font-size: 10.8px; font-weight: 400; line-height: 1.35; }
+  .check-line { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 12.5px; padding-top: 4px; }
+  .check-line input { width: 15px; height: 15px; accent-color: var(--accent); }
+
+  .logs { max-height: 560px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; background: #090c13; border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; }
+  .log { display: grid; grid-template-columns: 70px 58px minmax(0, 1fr); gap: 8px; padding: 4px 2px; border-bottom: 1px solid #151a27; }
+  .log:last-child { border-bottom: 0; }
   .log .lvl { font-weight: 700; }
   .log .lvl.INFO { color: var(--accent-2); }
   .log .lvl.WARNING { color: var(--amber); }
@@ -184,127 +254,382 @@
     border: 1px solid #5c222b; background: #241012; color: #ffb3bf; font-size: 12.5px;
   }
   .empty { color: var(--muted); font-size: 12.5px; padding: 14px 0; text-align: center; }
-
-  .toast-wrap { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; flex-direction: column; gap: 8px; }
+  .toast-wrap { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; flex-direction: column; gap: 8px; max-width: min(380px, 90vw); }
   .toast {
     padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line);
     background: #171c2a; color: var(--text); font-size: 12.5px;
     box-shadow: 0 12px 34px #000a; animation: pop .18s ease-out;
   }
   .toast.bad { border-color: #5c222b; color: #ffb3bf; }
+  .toast.good { border-color: #225c48; color: #b3f1d5; }
   @keyframes pop { from { transform: translateY(6px); opacity: 0; } }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 8px; }
+  pre.default-prompt { white-space: pre-wrap; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #b6c0d8; background: #090c13; border: 1px solid var(--line); border-radius: 9px; padding: 11px; max-height: 250px; overflow: auto; margin: 8px 0 0; }
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1180px) {
     .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .grid.two, .grid.equal { grid-template-columns: 1fr; }
+    .grid.two, .grid.equal, .grid.three { grid-template-columns: 1fr; }
+    .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; flex-direction: row; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); gap: 8px; }
+    .brand { border-bottom: 0; padding: 0 8px 0 0; }
+    .nav { flex-direction: row; flex-wrap: wrap; flex: initial; }
+    .nav button { width: auto; padding: 7px 9px; }
+    .nav button .ico { display: none; }
+    .side-card { display: none; }
+    .topbar { position: static; padding: 12px 14px; }
+    main { padding: 14px 14px 60px; }
   }
   @media (max-width: 700px) {
-    .topbar { padding: 12px 14px; align-items: flex-start; flex-direction: column; }
-    main { padding: 16px 14px 50px; }
-    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .form-grid { grid-template-columns: 1fr; }
+    .kpis, .kpis.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .form-grid, .form-grid.two, .upload-row, .status-choices { grid-template-columns: 1fr; }
     .form-grid label.check { padding-top: 0; }
-    .bar-row { grid-template-columns: minmax(90px, 1fr) minmax(60px, 1.5fr) 54px; }
+    .bar-row { grid-template-columns: minmax(80px, 1fr) minmax(50px, 1.4fr) 56px; }
+    .topbar { align-items: flex-start; flex-direction: column; }
+    .log { grid-template-columns: 58px 50px minmax(0, 1fr); }
   }
 </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <div class="logo">🤵</div>
-    <div>
-      <h1>Jarvis control</h1>
-      <p id="subtitle">Connecting…</p>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">🤵</div>
+      <div>
+        <strong>JARVIS</strong>
+        <small id="brand-version">3.5 · Control Room</small>
+      </div>
     </div>
-  </div>
-  <div class="top-actions">
-    <span id="status-pill" class="pill"><span class="dot"></span><span id="status-text">connecting</span></span>
-    <label class="switch"><input id="auto-refresh" type="checkbox" checked> Auto-refresh</label>
-    <button id="refresh" class="btn">Refresh</button>
-  </div>
-</header>
+    <nav class="nav" id="nav">
+      <button data-page="overview" class="active"><span class="ico">◈</span>Overview</button>
+      <button data-page="control"><span class="ico">◉</span>Profile &amp; Presence</button>
+      <button data-page="models"><span class="ico">✦</span>AI Models</button>
+      <button data-page="usage"><span class="ico">▤</span>Usage</button>
+      <button data-page="servers"><span class="ico">▦</span>Servers</button>
+      <button data-page="settings"><span class="ico">⚙</span>Jarvis Settings</button>
+      <button data-page="updates"><span class="ico">↻</span>Updates<span id="nav-update-dot" class="count hidden">new</span></button>
+      <button data-page="logs"><span class="ico">≡</span>Logs</button>
+    </nav>
+    <div class="side-card" id="side-status">
+      <strong id="side-bot-name">Jarvis</strong>
+      <div class="side-line"><span id="side-dot" class="status-dot cool"></span><span id="side-presence">connecting…</span></div>
+      <div class="side-line" id="side-model">no model yet</div>
+      <div class="side-line" id="side-web">website starting…</div>
+    </div>
+  </aside>
 
-<main>
-  <div id="error" class="error-banner hidden"></div>
-  <section class="kpis" id="kpis"></section>
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title">Overview</h1>
+        <p id="page-sub">Live state of Jarvis and his control room.</p>
+      </div>
+      <div class="top-actions">
+        <span id="status-pill" class="pill"><span class="dot"></span><span id="status-text">connecting</span></span>
+        <button id="update-badge" class="pill warn hidden" title="Open Updates"><span class="dot"></span><span id="update-badge-text">Update available</span></button>
+        <label class="switch"><input id="auto-refresh" type="checkbox" checked> Auto-refresh</label>
+        <button id="refresh" class="btn">Refresh</button>
+      </div>
+    </header>
 
-  <section class="grid two">
-    <article class="card">
-      <div class="card-head">
-        <div>
-          <h2 id="usage-title">Token usage</h2>
-          <div class="muted" style="font-size:11.5px" id="usage-caption">Requests and tokens over time</div>
+    <main>
+      <div id="error" class="error-banner hidden"></div>
+
+      <!-- OVERVIEW -->
+      <section class="page" data-page="overview">
+        <div class="kpis" id="ov-kpis"></div>
+        <div class="grid two">
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Jarvis</h2><p>Public profile, live presence, and quick controls.</p></div>
+              <button class="btn tiny" data-goto="control">Edit profile &amp; presence</button>
+            </div>
+            <div id="ov-profile"></div>
+          </article>
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Quick presence</h2><p>Changes Discord status immediately.</p></div>
+              <button class="btn tiny" data-goto="control">Activity editor</button>
+            </div>
+            <div class="status-choices" id="ov-presence"></div>
+            <div class="notice" style="margin-top:12px" id="ov-presence-note">—</div>
+          </article>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <select id="usage-provider" class="search" style="width:auto;margin:0;padding:5px 8px">
-            <option value="">All providers</option>
-          </select>
-          <div class="seg" id="range">
-            <button data-hours="1" data-bucket="15">1h</button>
-            <button data-hours="6" data-bucket="15">6h</button>
-            <button data-hours="24" data-bucket="60" class="active">24h</button>
-            <button data-hours="168" data-bucket="360">7d</button>
+        <div class="grid two">
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Model chain</h2><p>Live health and failover order.</p></div>
+              <button class="btn tiny" data-goto="models">Manage models</button>
+            </div>
+            <div id="ov-models"></div>
+          </article>
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Recent logs</h2><p>Newest at the bottom.</p></div>
+              <button class="btn tiny" data-goto="logs">Open logs</button>
+            </div>
+            <div id="ov-logs" class="logs" style="max-height:285px"></div>
+          </article>
+        </div>
+        <article class="card">
+          <div class="card-head">
+            <div><h2>Servers</h2><p>Per-server behaviour is isolated; changes apply immediately.</p></div>
+            <button class="btn tiny" data-goto="servers">Server settings</button>
           </div>
+          <div id="ov-guilds"></div>
+        </article>
+      </section>
+
+      <!-- PROFILE & PRESENCE -->
+      <section class="page hidden" data-page="control">
+        <div class="grid two">
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Discord profile</h2><p>Avatar, banner, username, and bio.</p></div>
+              <span class="tag" id="profile-live-tag">live</span>
+            </div>
+            <div id="profile-preview"></div>
+            <div class="form-grid two" style="margin-top:14px">
+              <label class="field">Username
+                <input id="profile-username" type="text" maxlength="32" autocomplete="off" placeholder="Jarvis">
+                <span class="field-hint">2–32 characters. Discord may rate-limit username changes.</span>
+              </label>
+              <label class="field">Bio <span class="muted" style="font-weight:400">(<span id="bio-count">0</span>/400)</span>
+                <textarea id="profile-bio" rows="4" maxlength="400" placeholder="A short public bio for Jarvis…"></textarea>
+                <span class="field-hint">Saved locally and used in Jarvis's prompt. Also sent as the Discord application description when Discord allows it.</span>
+              </label>
+            </div>
+            <div class="upload-row" style="margin-top:12px">
+              <div class="upload-box">
+                <label>Profile picture (PNG, JPG, GIF, WebP · max 8 MB)</label>
+                <input id="profile-avatar-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp">
+                <button class="btn tiny danger" id="profile-avatar-remove" type="button">Remove picture</button>
+              </div>
+              <div class="upload-box">
+                <label>Profile banner (PNG, JPG, GIF, WebP · max 8 MB)</label>
+                <input id="profile-banner-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp">
+                <button class="btn tiny danger" id="profile-banner-remove" type="button">Remove banner</button>
+              </div>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="save-profile">Save profile</button>
+              <span class="muted" style="font-size:11.5px">Changes are applied to the live bot immediately.</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Presence</h2><p>Status and activity shown on Discord.</p></div>
+              <span class="tag" id="presence-live-tag">—</span>
+            </div>
+            <div class="status-choices" id="presence-choices"></div>
+            <div class="form-grid two" style="margin-top:14px">
+              <label class="field">Activity type
+                <select id="presence-activity-type">
+                  <option value="listening">Listening to…</option>
+                  <option value="playing">Playing…</option>
+                  <option value="watching">Watching…</option>
+                  <option value="competing">Competing in…</option>
+                  <option value="streaming">Streaming…</option>
+                  <option value="none">No activity</option>
+                </select>
+              </label>
+              <label class="field">Activity text
+                <input id="presence-activity-text" type="text" maxlength="128" autocomplete="off" placeholder="“Jarvis” — at your service">
+              </label>
+              <label class="field hidden" id="presence-stream-wrap" style="grid-column:1/-1">Stream URL
+                <input id="presence-stream-url" type="url" maxlength="256" placeholder="https://twitch.tv/…">
+                <span class="field-hint">Required for streaming. Discord shows a purple live badge.</span>
+              </label>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="save-presence">Save presence</button>
+              <span class="muted" style="font-size:11.5px" id="presence-live-detail">—</span>
+            </div>
+            <div class="notice" style="margin-top:12px">
+              <strong>Offline:</strong> Discord bots cannot truly disconnect from the gateway on demand, so <code>Invisible</code> is used for appearing offline. Jarvis stays connected and answers DMs/mentions.
+            </div>
+          </article>
         </div>
-      </div>
-      <div id="token-chart" class="chart"></div>
-    </article>
+      </section>
 
-    <article class="card">
-      <div class="card-head">
-        <h2>Requests by model</h2>
-        <span class="tag" id="usage-models">0 models</span>
-      </div>
-      <div id="model-bars"></div>
-    </article>
-  </section>
+      <!-- AI MODELS -->
+      <section class="page hidden" data-page="models">
+        <div class="grid two">
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Active model chain</h2><p>Pin, disable, or reset individual models. A pinned model is remembered across restarts.</p></div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <span class="tag" id="chain-current">—</span>
+                <button class="btn tiny warn" id="reset-all-models">Reset all health</button>
+              </div>
+            </div>
+            <div id="chain" class="scroll"></div>
+          </article>
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Available models</h2><p>Configured and auto-discovered models.</p></div>
+              <span class="tag" id="available-count">0</span>
+            </div>
+            <input id="model-search" class="search" placeholder="Search provider or model…" autocomplete="off">
+            <div id="available" class="scroll"></div>
+          </article>
+        </div>
+        <article class="card">
+          <div class="card-head">
+            <div><h2>Providers</h2><p>Only configured providers with keys/local servers are active. Keys are never sent to this page.</p></div>
+          </div>
+          <div id="providers-list"></div>
+        </article>
+      </section>
 
-  <section class="grid two">
-    <article class="card">
-      <div class="card-head">
-        <h2>Active model chain</h2>
-        <span class="tag" id="chain-current">—</span>
-      </div>
-      <div id="chain"></div>
-    </article>
+      <!-- USAGE -->
+      <section class="page hidden" data-page="usage">
+        <div class="kpis four" id="usage-kpis"></div>
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2 id="usage-title">Token usage</h2>
+              <div class="muted" style="font-size:11.5px" id="usage-caption">Requests and tokens over time</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <select id="usage-provider" style="width:auto;padding:5px 8px">
+                <option value="">All providers</option>
+              </select>
+              <div class="seg" id="usage-metric">
+                <button data-metric="total_tokens" class="active">Tokens</button>
+                <button data-metric="requests">Requests</button>
+              </div>
+              <div class="seg" id="range">
+                <button data-hours="1" data-bucket="15">1h</button>
+                <button data-hours="6" data-bucket="15">6h</button>
+                <button data-hours="24" data-bucket="60" class="active">24h</button>
+                <button data-hours="168" data-bucket="360">7d</button>
+              </div>
+            </div>
+          </div>
+          <div id="token-chart" class="chart"></div>
+        </article>
+        <article class="card">
+          <div class="card-head">
+            <h2>Requests by model</h2>
+            <span class="tag" id="usage-models">0 models</span>
+          </div>
+          <div id="model-bars"></div>
+        </article>
+      </section>
 
-    <article class="card">
-      <div class="card-head">
-        <h2>Available models</h2>
-        <span class="tag" id="available-count">0</span>
-      </div>
-      <input id="model-search" class="search" placeholder="Search provider or model…" autocomplete="off">
-      <div id="available" class="scroll"></div>
-    </article>
-  </section>
+      <!-- SERVERS -->
+      <section class="page hidden" data-page="servers">
+        <article class="card">
+          <div class="card-head">
+            <div><h2>Server settings</h2><p>Every server has its own values. Environment values are defaults for the home server only.</p></div>
+            <span class="tag" id="guild-count">0</span>
+          </div>
+          <div id="guilds"></div>
+        </article>
+      </section>
 
-  <section class="card">
-    <div class="card-head">
-      <div>
-        <h2>Servers</h2>
-        <div class="muted" style="font-size:11.5px">Per-server behaviour. Changes apply immediately.</div>
-      </div>
-      <span class="tag" id="guild-count">0</span>
-    </div>
-    <div id="guilds"></div>
-  </section>
+      <!-- SETTINGS -->
+      <section class="page hidden" data-page="settings">
+        <article class="card">
+          <div class="card-head">
+            <div><h2>Default prompt</h2><p>Controls Jarvis's persona and default behaviour.</p></div>
+            <span class="tag" id="prompt-tag">built-in</span>
+          </div>
+          <textarea id="prompt-input" rows="11" maxlength="12000" spellcheck="false" placeholder="Leave empty to use the built-in Jarvis persona…"></textarea>
+          <div class="actions">
+            <button class="btn primary" id="save-prompt">Save prompt</button>
+            <button class="btn" id="reset-prompt">Use built-in persona</button>
+            <span class="muted" style="font-size:11.5px"><span id="prompt-count">0</span>/12000 characters · applied to the next message; safety and tool rules stay active.</span>
+          </div>
+          <details>
+            <summary>Show built-in persona (reference)</summary>
+            <pre class="default-prompt" id="default-persona"></pre>
+          </details>
+        </article>
 
-  <section class="card">
-    <div class="card-head">
-      <div>
-        <h2>Recent logs</h2>
-        <div class="muted" style="font-size:11.5px">Newest at the bottom.</div>
-      </div>
-      <select id="log-level" class="search" style="width:auto;margin:0">
-        <option value="">All levels</option>
-        <option value="INFO">INFO</option>
-        <option value="WARNING">WARNING</option>
-        <option value="ERROR">ERROR</option>
-      </select>
-    </div>
-    <div id="logs" class="logs"></div>
-  </section>
-</main>
+        <article class="card">
+          <div class="card-head">
+            <div><h2>AI behaviour</h2><p>Live overrides of the environment defaults. Changes apply immediately.</p></div>
+            <button class="btn tiny" id="reset-ai">Restore .env defaults</button>
+          </div>
+          <div class="form-grid" id="ai-fields"></div>
+          <div class="actions">
+            <button class="btn primary" id="save-ai">Save AI settings</button>
+            <span class="muted" style="font-size:11.5px">Stored locally in <code>jarvis_runtime.json</code>; never contains API keys.</span>
+          </div>
+        </article>
+      </section>
+
+      <!-- UPDATES -->
+      <section class="page hidden" data-page="updates">
+        <div class="grid two">
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Jarvis updates</h2><p>Checks the GitHub repository's <code>VERSION</code> and latest release.</p></div>
+              <span class="tag" id="update-state-tag">—</span>
+            </div>
+            <div id="update-status"></div>
+            <div class="actions">
+              <button class="btn" id="update-check">Check now</button>
+              <button class="btn primary" id="update-apply">Update now</button>
+              <button class="btn warn" id="update-skip">Skip this version</button>
+              <a class="btn" id="update-release-link" target="_blank" rel="noopener noreferrer">Open on GitHub</a>
+            </div>
+            <div id="update-message" style="margin-top:12px"></div>
+          </article>
+          <article class="card">
+            <div class="card-head">
+              <div><h2>Automatic checks</h2><p>Jarvis checks quietly in the background and logs when an update is found.</p></div>
+            </div>
+            <label class="check-line" style="padding-top:0"><input type="checkbox" id="update-auto-check"> Check for updates automatically</label>
+            <div class="notice" style="margin-top:12px" id="update-policy">
+              When an update is found, Jarvis asks in the console/logs:
+              <em>“Update available … Should Jarvis update to the latest version?”</em>
+              Answer <code>y</code> to download, install, and restart automatically; answer <code>n</code> to skip that version. In a non-interactive service, the question is logged and this page becomes the yes/no control.
+            </div>
+            <div class="notice" style="margin-top:10px">
+              Updates replace code and docs, but always keep <code>.env</code>, <code>token.txt</code>, usage history, runtime settings, databases, and logs. No secrets are downloaded or uploaded by the updater.
+            </div>
+            <div id="update-meta" class="muted" style="font-size:11.5px;margin-top:12px"></div>
+          </article>
+        </div>
+        <article class="card">
+          <div class="card-head"><h2>Release notes</h2></div>
+          <div id="update-notes" class="muted" style="font-size:12.5px;white-space:pre-wrap;line-height:1.6">No update information yet.</div>
+        </article>
+      </section>
+
+      <!-- LOGS -->
+      <section class="page hidden" data-page="logs">
+        <article class="card">
+          <div class="card-head">
+            <div><h2>Live logs</h2><p>The last 500 lines, including <code>Website online at …</code> and updater prompts.</p></div>
+            <span class="tag" id="log-count">0 lines</span>
+          </div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) 160px 190px;gap:8px;margin-bottom:10px" id="log-toolbar">
+            <input id="log-search" class="search" style="margin:0" placeholder="Filter log messages…" autocomplete="off">
+            <select id="log-level" style="margin:0">
+              <option value="">All levels</option>
+              <option value="INFO">INFO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="ERROR">ERROR</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </select>
+            <div style="display:flex;align-items:center;gap:10px;justify-content:flex-end">
+              <label class="switch"><input id="log-follow" type="checkbox" checked> Follow</label>
+              <button class="btn tiny" id="log-refresh">Refresh</button>
+            </div>
+          </div>
+          <div id="logs" class="logs"></div>
+        </article>
+      </section>
+    </main>
+  </div>
+</div>
 
 <div class="toast-wrap" id="toasts"></div>
 
@@ -313,11 +638,52 @@
   "use strict";
 
   const $ = (selector, root = document) => root.querySelector(selector);
-  const state = { hours: 24, bucket: 60, provider: "", summary: null, models: null, usage: null, guilds: null, logs: null, search: "" };
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const PAGE_META = {
+    overview: ["Overview", "Live state of Jarvis and his control room."],
+    control: ["Profile & Presence", "Control how Jarvis appears and behaves on Discord."],
+    models: ["AI Models", "Model chain, health, pinning, and available models."],
+    usage: ["Usage", "Requests and tokens handled by the AI router."],
+    servers: ["Servers", "Isolated per-server settings, applied immediately."],
+    settings: ["Jarvis Settings", "Default prompt and live AI behaviour overrides."],
+    updates: ["Updates", "Check GitHub, review release notes, and update Jarvis."],
+    logs: ["Logs", "Live bot and control room log output."],
+  };
+  const STATUS_INFO = {
+    online: ["Online", "Available and responding.", "dot-online"],
+    idle: ["Idle", "Away from the keyboard.", "dot-idle"],
+    dnd: ["Do Not Disturb", "Shown as busy / red.", "dot-dnd"],
+    invisible: ["Invisible", "Appears offline, still connected.", "dot-invisible"],
+  };
+  const ACTIVITY_LABELS = { playing: "Playing", watching: "Watching", listening: "Listening to", competing: "Competing in", streaming: "Streaming", none: "No activity" };
+  const AI_META = {
+    temperature: { label: "Temperature", help: "0 = focused, 2 = creative. Default 0.7.", step: "0.05" },
+    max_output_tokens: { label: "Max output tokens", help: "Upper bound per AI reply.", step: "64" },
+    max_tool_rounds: { label: "Max tool rounds", help: "How many tool-call rounds one request may use.", step: "1" },
+    history_messages: { label: "History messages", help: "Recent conversation turns kept per user.", step: "1" },
+    history_chars: { label: "History characters", help: "Character budget for conversation history.", step: "500" },
+    cooldown_seconds: { label: "Cooldown (seconds)", help: "Minimum gap between requests per user.", step: "0.1" },
+    session_seconds: { label: "Session seconds (default)", help: "Follow-up window before a wake word is needed again.", step: "10" },
+    auto_action_without_wake: { label: "Auto actions without wake word", help: "Home-server / single-server default.", checkbox: true },
+  };
+
+  const initialHash = location.hash.replace(/^#/, "");
+  const initialQuery = new URLSearchParams(location.search).get("page") || "";
+  const initialPage = PAGE_META[initialQuery] ? initialQuery : (PAGE_META[initialHash] ? initialHash : "");
+
+  const state = {
+    page: initialPage || localStorage.getItem("jarvis.page") || "overview",
+    summary: null, models: null, usage: null, guilds: null, settings: null, updates: null,
+    profile: null, logs: null, overviewLogs: null,
+    hours: 24, bucket: 60, provider: "", metric: "total_tokens", modelSearch: "", logLevel: "", logQuery: "",
+    logFollow: true, profileFiles: { avatar: null, banner: null, removeAvatar: false, removeBanner: false },
+    selectedStatus: "online", settingsDirty: false, timer: null, settingsLoaded: false,
+  };
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[ch]));
+  const ver = (value) => String(value ?? "").replace(/^[vV]/, "");
 
   const fmt = (value) => {
     const n = Number(value || 0);
@@ -342,14 +708,27 @@
     if (!epoch) return "";
     return new Date(epoch * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
+  const clockSec = (epoch) => {
+    if (!epoch) return "";
+    return new Date(epoch * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  };
+  const shortDate = (epoch) => {
+    if (!epoch) return "";
+    return new Date(epoch * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
+  };
+  const dateTime = (epoch) => {
+    const value = Number(epoch || 0);
+    if (!value) return "never";
+    return new Date(value * 1000).toLocaleString();
+  };
 
-  const toast = (message, bad = false) => {
+  const toast = (message, kind = "") => {
     const wrap = $("#toasts");
     const node = document.createElement("div");
-    node.className = "toast" + (bad ? " bad" : "");
+    node.className = "toast" + (kind ? ` ${kind}` : "");
     node.textContent = message;
     wrap.appendChild(node);
-    setTimeout(() => node.remove(), 3800);
+    setTimeout(() => node.remove(), 4200);
   };
 
   const api = async (path, options = {}) => {
@@ -375,10 +754,13 @@
     node.classList.remove("hidden");
   };
 
+  const statusDotClass = (status) => ({ online: "ok", idle: "cool", dnd: "off", invisible: "" }[status] || "cool");
+  const statusLabel = (status) => (STATUS_INFO[status] || [status || "unknown"])[0];
+
   // -- charts -------------------------------------------------------------
-  function lineChart(series, key, color = "#7c6cff") {
-    const width = 760, height = 210;
-    const pad = { l: 46, r: 14, t: 14, b: 26 };
+  function lineChart(series, key, color = "#7c6cff", longRange = false) {
+    const width = 820, height = 220;
+    const pad = { l: 48, r: 16, t: 14, b: 26 };
     const values = series.map((row) => Number(row[key] || 0));
     const max = Math.max(1, ...values);
     const span = Math.max(1, series.length - 1);
@@ -393,68 +775,345 @@
     }).join("");
     const labels = [0, Math.floor(span / 2), span].map((index) => {
       const row = series[index];
-      return `<text class="axis" x="${x(index).toFixed(1)}" y="${height - 7}" text-anchor="${index === 0 ? "start" : index === span ? "end" : "middle"}">${row ? clock(row.at) : ""}</text>`;
+      const text = row ? (longRange ? `${shortDate(row.at)} ${clock(row.at)}` : clock(row.at)) : "";
+      return `<text class="axis" x="${x(index).toFixed(1)}" y="${height - 7}" text-anchor="${index === 0 ? "start" : index === span ? "end" : "middle"}">${text}</text>`;
     }).join("");
     const dots = values.map((value, i) => {
-      if (series.length > 30 && i % 3 !== 0 && i !== values.length - 1) return "";
-      return `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${y(value).toFixed(1)}" r="2.6"><title>${esc(clock(series[i].at))} · ${fmt(value)}</title></circle>`;
+      if (series.length > 36 && i % 4 !== 0 && i !== values.length - 1) return "";
+      return `<circle class="dot" cx="${x(i).toFixed(1)}" cy="${y(value).toFixed(1)}" r="2.6" style="stroke:${color}"><title>${esc(clock(series[i].at))} · ${fmt(value)}</title></circle>`;
     }).join("");
     return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Usage over time">
       <defs><linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${color}" stop-opacity=".35"></stop>
+        <stop offset="0%" stop-color="${color}" stop-opacity=".34"></stop>
         <stop offset="100%" stop-color="${color}" stop-opacity="0"></stop>
       </linearGradient></defs>
       ${grid}
-      <polygon class="area" points="${area}"></polygon>
+      <polygon points="${area}" fill="url(#areaGrad)"></polygon>
       <polyline class="line" points="${points}" style="stroke:${color}"></polyline>
       ${dots}
       ${labels}
     </svg>`;
   }
 
-  // -- renderers ----------------------------------------------------------
-  function renderSummary() {
+  // -- overview -----------------------------------------------------------
+  function renderTopbar() {
+    const summary = state.summary;
+    if (!summary) return;
+    const bot = summary.bot || {};
+    const ai = summary.ai || {};
+    const profile = summary.profile || {};
+    const presence = summary.presence || {};
+    const saved = presence.saved || {};
+    const liveStatus = saved.status || presence.live_status || "online";
+    $("#subtitle") && ($("#subtitle").textContent = "");
+    $("#page-sub").textContent = PAGE_META[state.page]?.[1] || "";
+    const pill = $("#status-pill");
+    pill.className = "pill " + (ai.current ? "ok" : "bad");
+    $("#status-text").textContent = `${statusLabel(liveStatus)} · ${ai.current || "no model"}`;
+    $("#brand-version").textContent = `${summary.version || "3.5"} · Control Room`;
+    $("#side-bot-name").textContent = profile.display_name || bot.name || "Jarvis";
+    const sideDot = $("#side-dot");
+    sideDot.className = "status-dot " + statusDotClass(liveStatus);
+    $("#side-presence").textContent = `${statusLabel(liveStatus)} · ${fmt(bot.guilds)} server${bot.guilds === 1 ? "" : "s"}`;
+    $("#side-model").textContent = ai.current ? `Model: ${ai.current}` : "No AI model available";
+    const web = summary.web || {};
+    $("#side-web").textContent = web.online ? `Website online · ${web.url || ""}` : "Website offline";
+    $("#side-web").title = web.url || "";
+    const update = summary.update || {};
+    const badge = $("#update-badge");
+    const navDot = $("#nav-update-dot");
+    if (update.available) {
+      badge.classList.remove("hidden");
+      navDot.classList.remove("hidden");
+      $("#update-badge-text").textContent = `Update v${ver(update.latest)} available`;
+    } else {
+      badge.classList.add("hidden");
+      navDot.classList.add("hidden");
+    }
+  }
+
+  function renderOverview() {
     const summary = state.summary;
     if (!summary) return;
     const bot = summary.bot || {};
     const ai = summary.ai || {};
     const usage = summary.usage || {};
-    $("#subtitle").textContent = `${bot.name || "Jarvis"} · ${bot.guilds || 0} server${bot.guilds === 1 ? "" : "s"} · up ${duration(bot.uptime)}`;
-    const pill = $("#status-pill");
-    pill.className = "pill " + (ai.current ? "ok" : "bad");
-    $("#status-text").textContent = ai.current ? `online · ${ai.healthy}/${ai.targets} models` : "no model available";
+    const profile = summary.profile || {};
+    const presence = summary.presence || {};
+    const savedPresence = presence.saved || {};
+    const status = savedPresence.status || "online";
 
+    const modelRaw = ai.current || "none";
+    const modelColon = modelRaw.indexOf(":");
+    const modelName = modelColon > 0 ? modelRaw.slice(modelColon + 1) : modelRaw;
+    const modelProvider = modelColon > 0 ? modelRaw.slice(0, modelColon) : "";
     const cards = [
-      ["Servers", fmt(bot.guilds), `${fmt(bot.members)} members`],
-      ["Channels", fmt(bot.channels), "visible to Jarvis"],
-      ["AI requests", fmt(usage.requests), "lifetime"],
-      ["Tokens", fmt(usage.tokens), "lifetime"],
-      ["Errors", fmt(usage.errors), "lifetime"],
-      ["Gateway", `${(bot.latency_ms || 0).toFixed(0)} ms`, ai.current || "no model"],
+      ["Current model", modelName, `${modelProvider ? `${modelProvider} · ` : ""}${ai.healthy || 0}/${ai.targets || 0} models healthy`],
+      ["Discord status", statusLabel(status), savedPresence.activity_type && savedPresence.activity_type !== "none" ? `${ACTIVITY_LABELS[savedPresence.activity_type] || savedPresence.activity_type} ${savedPresence.activity_text || ""}` : "No activity set"],
+      ["Servers", fmt(bot.guilds), `${fmt(bot.members)} members · ${fmt(bot.channels)} channels`],
+      ["AI requests (24h)", fmt(usage.requests), `${fmt(usage.errors)} errors`],
+      ["Tokens (24h)", fmt(usage.tokens), `${fmt(usage.models)} model${usage.models === 1 ? "" : "s"} used`],
+      ["Gateway / uptime", `${(bot.latency_ms || 0).toFixed(0)} ms`, `up ${duration(bot.uptime)}`],
     ];
-    $("#kpis").innerHTML = cards.map(([label, value, sub]) => `
-      <div class="kpi"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div><div class="sub" title="${esc(sub)}">${esc(sub)}</div></div>
+    $("#ov-kpis").innerHTML = cards.map(([label, value, sub]) => `
+      <div class="kpi"><div class="label">${esc(label)}</div><div class="value" title="${esc(value)}">${esc(value)}</div><div class="sub" title="${esc(sub)}">${esc(sub)}</div></div>
     `).join("");
+
+    const avatar = profile.avatar_url
+      ? `<img src="${esc(profile.avatar_url)}" alt="">`
+      : `<span>${esc((profile.display_name || "J").slice(0, 1).toUpperCase())}</span>`;
+    $("#ov-profile").innerHTML = `
+      <div style="display:flex;gap:14px;align-items:flex-start">
+        <div class="profile-avatar" style="margin-top:0;width:64px;height:64px;border-width:2px">${avatar}</div>
+        <div style="min-width:0;flex:1">
+          <div class="profile-name" style="margin-top:0">${esc(profile.display_name || bot.name || "Jarvis")} <span class="muted" style="font-weight:400;font-size:12px">@${esc(profile.username || "")}</span></div>
+          <div class="profile-bio">${profile.bio ? esc(profile.bio) : '<span class="muted">No bio set yet.</span>'}</div>
+          <div class="muted mono" style="font-size:11px;margin-top:8px">ID ${esc(profile.id || bot.id || "—")} · uptime ${esc(duration(bot.uptime))} · gateway ${(bot.latency_ms || 0).toFixed(0)} ms</div>
+        </div>
+      </div>`;
+    $("#ov-presence").innerHTML = Object.entries(STATUS_INFO).map(([key, info]) => `
+      <button class="choice ${key === status ? "active" : ""}" data-quick-presence="${esc(key)}">
+        <strong><span class="status-dot ${info[2]}"></span>${esc(info[0])}</strong>
+        <small>${esc(info[1])}</small>
+      </button>`).join("");
+    const activity = savedPresence.activity_type && savedPresence.activity_type !== "none"
+      ? `${ACTIVITY_LABELS[savedPresence.activity_type] || savedPresence.activity_type} <strong>${esc(savedPresence.activity_text || "")}</strong>`
+      : "No activity";
+    $("#ov-presence-note").innerHTML = `Current: <strong>${esc(statusLabel(status))}</strong> · ${activity}${presence.live_activity ? ` · live: ${esc(presence.live_activity)}` : ""}`;
+
+    const chain = (summary.models || []).slice(0, 7);
+    $("#ov-models").innerHTML = chain.length ? chain.map((row) => {
+      const [klass, label] = modelStatus(row);
+      return `<div class="row">
+        <span class="status-dot ${klass}"></span>
+        <div class="row-main"><div class="row-title">${esc(row.model)} <span class="muted">· ${esc(row.provider)}</span> ${row.current ? '<span class="tag good">active</span>' : ""}</div><div class="row-sub">${esc(label)}</div></div>
+      </div>`;
+    }).join("") : `<div class="empty">No models in the active chain.</div>`;
+
+    renderLogsInto($("#ov-logs"), state.overviewLogs || [], true);
   }
 
-  function renderUsage() {
-    const usage = state.usage;
-    if (!usage) return;
-    const provider = state.provider;
-    const select = $("#usage-provider");
-    const providers = [...new Set((usage.totals || []).map((row) => row.provider).filter(Boolean))].sort();
-    select.innerHTML = `<option value="">All providers</option>` + providers.map((name) => `
-      <option value="${esc(name)}"${name === provider ? " selected" : ""}>${esc(name)}</option>
-    `).join("");
-    $("#usage-title").textContent = provider
-      ? `${provider.charAt(0).toUpperCase()}${provider.slice(1)} token usage`
-      : "Token usage";
+  // -- profile / presence -------------------------------------------------
+  function renderProfilePreview() {
+    const data = state.profile || {};
+    const profile = data.profile || state.summary?.profile || {};
+    const container = $("#profile-preview");
+    if (!container) return;
+    const avatarUrl = state.profileFiles.avatar || (!state.profileFiles.removeAvatar ? profile.avatar_url : "");
+    const bannerUrl = state.profileFiles.banner || (!state.profileFiles.removeBanner ? profile.banner_url : "");
+    const avatar = avatarUrl
+      ? `<img src="${esc(avatarUrl)}" alt="Avatar preview">`
+      : `<span>${esc((profile.display_name || "J").slice(0, 1).toUpperCase())}</span>`;
+    const status = state.selectedStatus || "online";
+    container.innerHTML = `
+      <div class="profile-card">
+        <div class="profile-banner" style="${bannerUrl ? `background-image:url('${esc(bannerUrl)}')` : ""}"></div>
+        <div class="profile-body">
+          <div class="profile-avatar">${avatar}</div>
+          <div class="profile-name">${esc(($("#profile-username")?.value || profile.display_name || "Jarvis"))} <span class="tag ${statusDotClass(status) === "ok" ? "good" : statusDotClass(status) === "off" ? "bad" : "warn"}" style="margin-left:4px">${esc(statusLabel(status))}</span></div>
+          <div class="profile-bio">${esc($("#profile-bio")?.value || profile.bio || "No bio set yet.")}</div>
+        </div>
+      </div>
+      <div class="muted" style="font-size:11px;margin-top:7px">Live preview. ${profile.id ? `Bot ID ${esc(profile.id)}.` : ""} Blank avatar/banner falls back to Discord's default.</div>`;
+  }
 
+  function renderPresenceEditor() {
+    const data = state.profile || {};
+    const saved = data.presence?.saved || {};
+    const presence = data.presence || {};
+    state.selectedStatus = saved.status || "online";
+    renderStatusChoices();
+    const type = saved.activity_type || "listening";
+    $("#presence-activity-type").value = type;
+    $("#presence-activity-text").value = saved.activity_text || "";
+    $("#presence-stream-url").value = saved.stream_url || "";
+    updateStreamVisibility();
+    $("#presence-live-tag").textContent = `live: ${statusLabel(presence.live_status || saved.status)}`;
+    $("#presence-live-detail").textContent = presence.live_activity ? `Discord shows: ${presence.live_activity}` : "No live activity shown right now.";
+    renderProfilePreview();
+  }
+
+  function renderStatusChoices() {
+    const container = $("#presence-choices");
+    if (!container) return;
+    container.innerHTML = Object.entries(STATUS_INFO).map(([key, info]) => `
+      <button type="button" class="choice ${key === state.selectedStatus ? "active" : ""}" data-status-choice="${esc(key)}">
+        <strong><span class="status-dot ${info[2]}"></span>${esc(info[0])}</strong>
+        <small>${esc(info[1])}</small>
+      </button>`).join("");
+  }
+
+  function updateStreamVisibility() {
+    const wrap = $("#presence-stream-wrap");
+    if (!wrap) return;
+    wrap.classList.toggle("hidden", $("#presence-activity-type").value !== "streaming");
+  }
+
+  async function loadProfile(populate = true) {
+    try {
+      state.profile = await api("/api/profile");
+      if (populate) {
+        const profile = state.profile.profile || {};
+        state.profileFiles = { avatar: null, banner: null, removeAvatar: false, removeBanner: false };
+        const fileA = $("#profile-avatar-file"), fileB = $("#profile-banner-file");
+        if (fileA) fileA.value = "";
+        if (fileB) fileB.value = "";
+        $("#profile-username").value = profile.username || "";
+        $("#profile-bio").value = profile.bio || "";
+        $("#bio-count").textContent = String((profile.bio || "").length);
+        renderPresenceEditor();
+      }
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  function readImageFile(file, kind) {
+    return new Promise((resolve, reject) => {
+      if (!file) return resolve(null);
+      if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) return reject(new Error("Use a PNG, JPG, GIF, or WebP image."));
+      if (file.size > 8 * 1024 * 1024) return reject(new Error("Image is larger than 8 MB."));
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("Could not read that image."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function saveProfile() {
+    const button = $("#save-profile");
+    const body = {
+      username: $("#profile-username").value.trim(),
+      bio: $("#profile-bio").value.trim(),
+    };
+    if (state.profileFiles.avatar) body.avatar = state.profileFiles.avatar;
+    else if (state.profileFiles.removeAvatar) body.avatar = "";
+    if (state.profileFiles.banner) body.banner = state.profileFiles.banner;
+    else if (state.profileFiles.removeBanner) body.banner = "";
+    button.disabled = true;
+    try {
+      const result = await api("/api/profile", { method: "POST", body });
+      if (result.changed?.length) toast(`Profile updated: ${result.changed.join(", ")}.`, "good");
+      else toast("Nothing changed.");
+      if (result.warnings?.length) toast(result.warnings[0], "bad");
+      await loadProfile(true);
+      await loadSummary();
+      renderOverview();
+    } catch (error) {
+      toast(error.message, "bad");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function savePresence() {
+    const body = {
+      status: state.selectedStatus,
+      activity_type: $("#presence-activity-type").value,
+      activity_text: $("#presence-activity-text").value.trim(),
+      stream_url: $("#presence-stream-url").value.trim(),
+    };
+    const button = $("#save-presence");
+    button.disabled = true;
+    try {
+      await api("/api/presence", { method: "POST", body });
+      toast(`Presence updated: ${statusLabel(body.status)}.`, "good");
+      await loadProfile(true);
+      await loadSummary();
+      renderOverview();
+    } catch (error) {
+      toast(error.message, "bad");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function quickPresence(status) {
+    try {
+      await api("/api/presence", { method: "POST", body: { status } });
+      toast(`Discord status set to ${statusLabel(status)}.`, "good");
+      await loadSummary();
+      renderOverview();
+      renderTopbar();
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  // -- models -------------------------------------------------------------
+  function modelStatus(row) {
+    if (row.disabled) return ["off", "disabled"];
+    if (row.cooling) return ["cool", `${row.cooldown_seconds}s cooldown`];
+    if (row.failures) return ["cool", `${row.failures} failure${row.failures === 1 ? "" : "s"}`];
+    return ["ok", "healthy"];
+  }
+
+  function renderModels() {
+    const models = state.models;
+    if (!models) return;
+    const chainNode = $("#chain");
+    if (chainNode) {
+      $("#chain-current").textContent = models.current || "none";
+      const chain = models.chain || [];
+      $("#chain").innerHTML = chain.length ? chain.map((row) => {
+        const [klass, label] = modelStatus(row);
+        const error = row.last_error ? `<div class="row-sub" title="${esc(row.last_error)}">${esc(row.last_error)}</div>` : "";
+        return `<div class="row">
+          <span class="status-dot ${klass}" title="${esc(label)}"></span>
+          <div class="row-main">
+            <div class="row-title">${esc(row.model)} <span class="muted">· ${esc(row.provider)}</span> ${row.current ? '<span class="tag good">active</span>' : ""}</div>
+            <div class="row-sub">${esc(label)}${row.failures ? ` · ${row.failures} failure${row.failures === 1 ? "" : "s"}` : ""}</div>
+            ${error}
+          </div>
+          <div class="row-actions">
+            <button class="btn tiny" data-action="use" data-provider="${esc(row.provider)}" data-model="${esc(row.model)}">Use</button>
+            <button class="btn tiny ${row.disabled ? "" : "danger"}" data-action="toggle" data-provider="${esc(row.provider)}" data-model="${esc(row.model)}" data-disabled="${row.disabled ? "0" : "1"}">${row.disabled ? "Enable" : "Disable"}</button>
+            <button class="btn tiny" data-action="reset" data-provider="${esc(row.provider)}" data-model="${esc(row.model)}">Reset</button>
+          </div>
+        </div>`;
+      }).join("") : `<div class="empty">No models in the active chain.</div>`;
+    }
+
+    const availableNode = $("#available");
+    if (availableNode) {
+      const query = state.modelSearch.trim().toLowerCase();
+      const allAvailable = models.available || [];
+      const available = allAvailable.filter((row) => !query || `${row.provider} ${row.model}`.toLowerCase().includes(query));
+      $("#available-count").textContent = `${allAvailable.length}`;
+      $("#available").innerHTML = available.length ? available.slice(0, 180).map((row) => `
+        <div class="row">
+          <span class="status-dot ${row.in_chain ? "ok" : ""}"></span>
+          <div class="row-main">
+            <div class="row-title">${esc(row.model)}</div>
+            <div class="row-sub">${esc(row.provider)}${row.discovered ? " · discovered" : ""}${row.in_chain ? " · in chain" : ""}</div>
+          </div>
+          <div class="row-actions">
+            <button class="btn tiny" data-action="use" data-provider="${esc(row.provider)}" data-model="${esc(row.model)}">${row.in_chain ? "Use" : "Add & use"}</button>
+          </div>
+        </div>
+      `).join("") : `<div class="empty">No matching models.</div>`;
+    }
+
+    const providersNode = $("#providers-list");
+    if (providersNode) {
+      const providers = models.providers || [];
+      providersNode.innerHTML = providers.length ? providers.map((provider) => `
+        <div class="row">
+          <span class="status-dot ${provider.configured ? "ok" : ""}"></span>
+          <div class="row-main">
+            <div class="row-title">${esc(provider.label || provider.name)} <span class="muted">· ${esc(provider.name)}</span></div>
+            <div class="row-sub">${provider.configured ? `${provider.models.length} configured model${provider.models.length === 1 ? "" : "s"}${provider.discover ? " · auto-discovery" : ""}` : "Not configured (no key or disabled)"}</div>
+          </div>
+          <span class="tag ${provider.configured ? "good" : ""}">${provider.configured ? "active" : "not configured"}</span>
+        </div>`).join("") : `<div class="empty">No provider presets found.</div>`;
+    }
+  }
+
+  // -- usage --------------------------------------------------------------
+  function filteredUsageSeries() {
+    const usage = state.usage;
+    if (!usage) return { series: [], totals: [] };
+    const provider = state.provider;
     const series = (usage.series || []).map((row) => {
       if (!provider) return row;
       const models = {};
-      let requests = 0;
-      let tokens = 0;
+      let requests = 0, tokens = 0;
       for (const [label, value] of Object.entries(row.models || {})) {
         if (!label.startsWith(provider + ":")) continue;
         models[label] = value;
@@ -463,15 +1122,56 @@
       }
       return { ...row, models, requests, total_tokens: tokens, errors: 0 };
     });
+    const totals = (usage.totals || []).filter((row) => !provider || row.provider === provider);
+    return { series, totals };
+  }
+
+  function renderUsage() {
+    const usage = state.usage;
+    if (!usage) return;
+    const provider = state.provider;
+    const select = $("#usage-provider");
+    if (select) {
+      const providers = [...new Set((usage.totals || []).map((row) => row.provider).filter(Boolean))].sort();
+      select.innerHTML = `<option value="">All providers</option>` + providers.map((name) => `
+        <option value="${esc(name)}"${name === provider ? " selected" : ""}>${esc(name)}</option>
+      `).join("");
+    }
+    const { series, totals } = filteredUsageSeries();
     const window = {
       requests: series.reduce((sum, row) => sum + Number(row.requests || 0), 0),
       tokens: series.reduce((sum, row) => sum + Number(row.total_tokens || 0), 0),
+      errors: series.reduce((sum, row) => sum + Number(row.errors || 0), 0),
     };
-    $("#usage-caption").textContent = `${fmt(window.requests)} requests · ${fmt(window.tokens)} tokens · last ${usage.hours}h`;
-    $("#token-chart").innerHTML = series.length && window.requests
-      ? lineChart(series, "total_tokens")
-      : `<div class="empty">No usage recorded in this window yet.</div>`;
-    $("#usage-models").textContent = `${(usage.totals || []).length} model${(usage.totals || []).length === 1 ? "" : "s"}`;
+    if ($("#usage-title")) {
+      $("#usage-title").textContent = provider
+        ? `${provider.charAt(0).toUpperCase()}${provider.slice(1)} usage`
+        : "Token usage";
+    }
+    if ($("#usage-caption")) {
+      $("#usage-caption").textContent = `${fmt(window.requests)} requests · ${fmt(window.tokens)} tokens · last ${usage.hours}h`;
+    }
+    const chartNode = $("#token-chart");
+    if (chartNode) {
+      const metric = state.metric;
+      chartNode.innerHTML = series.length && window.requests
+        ? lineChart(series, metric, metric === "requests" ? "#56d6f5" : "#7c6cff", usage.hours > 24)
+        : `<div class="empty">No usage recorded in this window yet.</div>`;
+    }
+    if ($("#usage-models")) {
+      $("#usage-models").textContent = `${totals.length} model${totals.length === 1 ? "" : "s"}`;
+    }
+    const kpiNode = $("#usage-kpis");
+    if (kpiNode) {
+      kpiNode.innerHTML = [
+        ["Requests", fmt(window.requests), `last ${usage.hours}h`],
+        ["Tokens", fmt(window.tokens), provider ? `${provider} only` : "all providers"],
+        ["Errors", fmt(window.errors), "failed attempts"],
+        ["Models used", fmt(new Set(totals.map((row) => row.label)).size), "in this window"],
+      ].map(([label, value, sub]) => `
+        <div class="kpi"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div><div class="sub">${esc(sub)}</div></div>
+      `).join("");
+    }
 
     const perModel = {};
     for (const row of series) {
@@ -483,65 +1183,19 @@
     }
     const rows = Object.entries(perModel).sort((a, b) => b[1].requests - a[1].requests);
     const max = Math.max(1, ...rows.map(([, value]) => value.requests));
-    $("#model-bars").innerHTML = rows.length ? rows.map(([label, value]) => `
-      <div class="bar-row">
-        <div class="bar-name" title="${esc(label)}">${esc(label)}</div>
-        <div class="bar-track"><div class="bar-fill" style="width:${Math.max(3, (value.requests / max) * 100).toFixed(1)}%"></div></div>
-        <div class="bar-value" title="${esc(value.tokens)} tokens">${fmt(value.requests)}</div>
-      </div>
-    `).join("") : `<div class="empty">No model requests in this window.</div>`;
+    const bars = $("#model-bars");
+    if (bars) {
+      bars.innerHTML = rows.length ? rows.map(([label, value]) => `
+        <div class="bar-row">
+          <div class="bar-name" title="${esc(label)}">${esc(label)}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(3, (value.requests / max) * 100).toFixed(1)}%"></div></div>
+          <div class="bar-value" title="${esc(value.tokens)} tokens">${fmt(value.requests)} req</div>
+        </div>
+      `).join("") : `<div class="empty">No model requests in this window.</div>`;
+    }
   }
 
-  function modelStatus(row) {
-    if (row.disabled) return ["off", "disabled"];
-    if (row.cooling) return ["cool", `${row.cooldown_seconds}s cooldown`];
-    if (row.failures) return ["cool", `${row.failures} failure${row.failures === 1 ? "" : "s"}`];
-    return ["ok", "healthy"];
-  }
-
-  function renderModels() {
-    const models = state.models;
-    if (!models) return;
-    $("#chain-current").textContent = models.current || "none";
-    const chain = models.chain || [];
-    $("#chain").innerHTML = chain.length ? chain.map((row) => {
-      const [klass, label] = modelStatus(row);
-      const error = row.last_error ? `<div class="row-sub" title="${esc(row.last_error)}">${esc(row.last_error)}</div>` : "";
-      return `<div class="row">
-        <span class="status-dot ${klass}" title="${esc(label)}"></span>
-        <div class="row-main">
-          <div class="row-title">${esc(row.model)} <span class="muted">· ${esc(row.provider)}</span> ${row.current ? '<span class="tag good">active</span>' : ""}</div>
-          <div class="row-sub">${esc(label)}${row.failures ? ` · ${row.failures} failure${row.failures === 1 ? "" : "s"}` : ""}</div>
-          ${error}
-        </div>
-        <div class="row-actions">
-          <button class="btn tiny" data-action="use" data-provider="${esc(row.provider)}" data-model="${esc(row.model)}">Use</button>
-          <button class="btn tiny ${row.disabled ? "" : "danger"}" data-action="toggle" data-provider="${esc(row.provider)}" data-model="${esc(row.model)}" data-disabled="${row.disabled ? "0" : "1"}">${row.disabled ? "Enable" : "Disable"}</button>
-          <button class="btn tiny" data-action="reset" data-provider="${esc(row.provider)}" data-model="${esc(row.model)}">Reset</button>
-        </div>
-      </div>`;
-    }).join("") : `<div class="empty">No models in the active chain.</div>`;
-
-    const query = state.search.trim().toLowerCase();
-    const available = (models.available || []).filter((row) => {
-      if (!query) return true;
-      return `${row.provider} ${row.model}`.toLowerCase().includes(query);
-    });
-    $("#available-count").textContent = `${(models.available || []).length}`;
-    $("#available").innerHTML = available.length ? available.slice(0, 120).map((row) => `
-      <div class="row">
-        <span class="status-dot ${row.in_chain ? "ok" : ""}"></span>
-        <div class="row-main">
-          <div class="row-title">${esc(row.model)}</div>
-          <div class="row-sub">${esc(row.provider)}${row.discovered ? " · discovered" : ""}${row.in_chain ? " · in chain" : ""}</div>
-        </div>
-        <div class="row-actions">
-          <button class="btn tiny" data-action="use" data-provider="${esc(row.provider)}" data-model="${esc(row.model)}">Use</button>
-        </div>
-      </div>
-    `).join("") : `<div class="empty">No matching models.</div>`;
-  }
-
+  // -- servers ------------------------------------------------------------
   function options(rows, current, emptyLabel) {
     const selected = String(current || "0");
     const items = [`<option value="0"${selected === "0" ? " selected" : ""}>${esc(emptyLabel)}</option>`];
@@ -555,8 +1209,24 @@
     const data = state.guilds;
     if (!data) return;
     const guilds = data.guilds || [];
-    $("#guild-count").textContent = `${guilds.length}`;
-    $("#guilds").innerHTML = guilds.length ? guilds.map((guild) => {
+    if ($("#guild-count")) $("#guild-count").textContent = `${guilds.length}`;
+    const overview = $("#ov-guilds");
+    if (overview) {
+      overview.innerHTML = guilds.length ? guilds.map((guild) => {
+        const settings = guild.settings || {};
+        const icon = guild.icon
+          ? `<img class="guild-icon" src="${esc(guild.icon)}" alt="">`
+          : `<div class="guild-icon">${esc((guild.name || "?").slice(0, 1).toUpperCase())}</div>`;
+        return `<div class="row">
+          ${icon}
+          <div class="row-main"><div class="row-title">${esc(guild.name)}</div><div class="row-sub">${fmt(guild.members)} members · ${settings.auto_actions ? "auto actions on" : "mention only"} · session ${esc(settings.session_seconds)}s</div></div>
+          <span class="tag ${settings.auto_actions ? "good" : ""}">${settings.auto_actions ? "auto actions" : "mention driven"}</span>
+        </div>`;
+      }).join("") : `<div class="empty">Jarvis is not in any servers yet.</div>`;
+    }
+    const container = $("#guilds");
+    if (!container) return;
+    container.innerHTML = guilds.length ? guilds.map((guild) => {
       const settings = guild.settings || {};
       const icon = guild.icon
         ? `<img class="guild-icon" src="${esc(guild.icon)}" alt="">`
@@ -568,109 +1238,375 @@
         </div>
         <div class="form-grid">
           <label class="check"><input type="checkbox" data-field="auto_action_without_wake" ${settings.auto_actions ? "checked" : ""}> Act without a wake word</label>
-          <label>Follow-up session (seconds)<input type="number" min="30" max="86400" step="30" data-field="session_seconds" value="${esc(settings.session_seconds)}"></label>
-          <label>Log channel<select data-field="log_channel_id">${options(guild.channels, settings.log_channel_id, "— none —")}</select></label>
-          <label>Approval channel<select data-field="approval_channel_id">${options(guild.channels, settings.approval_channel_id, "— none —")}</select></label>
-          <label>Moderator role<select data-field="mod_role_id">${options(guild.roles, settings.mod_role_id, "— none —")}</select></label>
-          <label>Admin role<select data-field="admin_role_id">${options(guild.roles, settings.admin_role_id, "— none —")}</select></label>
-          <label>Game category<select data-field="game_category_id">${options(guild.categories, settings.game_category_id, "— none —")}</select></label>
+          <label class="field">Follow-up session (seconds)<input type="number" min="30" max="86400" step="30" data-field="session_seconds" value="${esc(settings.session_seconds)}"></label>
+          <label class="field">Log channel<select data-field="log_channel_id">${options(guild.channels, settings.log_channel_id, "— none —")}</select></label>
+          <label class="field">Approval channel<select data-field="approval_channel_id">${options(guild.channels, settings.approval_channel_id, "— none —")}</select></label>
+          <label class="field">Moderator role<select data-field="mod_role_id">${options(guild.roles, settings.mod_role_id, "— none —")}</select></label>
+          <label class="field">Admin role<select data-field="admin_role_id">${options(guild.roles, settings.admin_role_id, "— none —")}</select></label>
+          <label class="field">Game category<select data-field="game_category_id">${options(guild.categories, settings.game_category_id, "— none —")}</select></label>
         </div>
-        <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+        <div class="actions">
           <button class="btn primary" data-action="save-guild" data-guild="${esc(guild.id)}">Save server settings</button>
-          <span class="muted" style="font-size:11.5px">${settings.auto_actions_configured ? "explicitly configured" : "using default"}</span>
+          <span class="muted" style="font-size:11.5px">${settings.auto_actions_configured ? "explicitly configured for this server" : "using home / environment default"}</span>
         </div>
       </div>`;
     }).join("") : `<div class="empty">Jarvis is not in any servers yet.</div>`;
   }
 
-  function renderLogs() {
-    const data = state.logs;
-    if (!data) return;
-    const rows = data.logs || [];
-    $("#logs").innerHTML = rows.length ? rows.map((row) => `
+  // -- settings -----------------------------------------------------------
+  function renderSettings(settings) {
+    if (!settings) return;
+    $("#prompt-input").value = settings.prompt.system_prompt || "";
+    $("#prompt-count").textContent = String(($("#prompt-input").value || "").length);
+    $("#default-persona").textContent = settings.prompt.default_persona || "";
+    const promptTag = $("#prompt-tag");
+    promptTag.textContent = settings.prompt.system_prompt ? "custom override" : "built-in persona";
+    promptTag.className = "tag " + (settings.prompt.system_prompt ? "warn" : "good");
+
+    const meta = Object.fromEntries((settings.ai.fields || []).map((row) => [row.key, row]));
+    const effective = settings.ai.effective || {};
+    const overrides = settings.ai.overrides || {};
+    $("#ai-fields").innerHTML = Object.keys(AI_META).map((key) => {
+      const info = AI_META[key] || { label: key, help: "" };
+      const field = meta[key] || {};
+      const value = effective[key];
+      const overridden = Object.prototype.hasOwnProperty.call(overrides, key);
+      const envDefault = field.env_default;
+      if (info.checkbox) {
+        return `<div class="ai-field">
+          <div class="ai-head"><span>${esc(info.label)}</span>${overridden ? '<span class="tag warn">overridden</span>' : ""}</div>
+          <label class="check-line"><input type="checkbox" data-ai-key="${esc(key)}" ${value ? "checked" : ""}> Enabled</label>
+          <small>${esc(info.help)} .env default: ${esc(String(envDefault))}</small>
+        </div>`;
+      }
+      const step = info.step || (field.type === "float" ? "0.1" : "1");
+      return `<div class="ai-field">
+        <div class="ai-head"><span>${esc(info.label)}</span>${overridden ? '<span class="tag warn">overridden</span>' : ""}</div>
+        <input type="number" data-ai-key="${esc(key)}" value="${esc(value)}" min="${esc(field.min ?? "")}" max="${esc(field.max ?? "")}" step="${esc(step)}">
+        <small>${esc(info.help)} .env default: ${esc(String(envDefault))}</small>
+      </div>`;
+    }).join("");
+  }
+
+  async function loadSettings() {
+    try {
+      state.settings = await api("/api/settings");
+      renderSettings(state.settings);
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  async function savePrompt() {
+    const text = $("#prompt-input").value;
+    try {
+      const result = await api("/api/settings", { method: "POST", body: { system_prompt: text } });
+      state.settings = result.settings;
+      renderSettings(state.settings);
+      toast(text.trim() ? "Default prompt saved and active." : "Default prompt cleared; using built-in persona.", "good");
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  async function resetPrompt() {
+    if (!confirm("Replace the custom default prompt with the built-in Jarvis persona?")) return;
+    try {
+      const result = await api("/api/settings", { method: "POST", body: { reset_prompt: true } });
+      state.settings = result.settings;
+      renderSettings(state.settings);
+      toast("Built-in persona restored.", "good");
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  async function saveAi() {
+    const ai = {};
+    for (const node of $$("#ai-fields [data-ai-key]")) {
+      const key = node.dataset.aiKey;
+      if (node.type === "checkbox") ai[key] = node.checked;
+      else {
+        if (node.value === "") continue;
+        ai[key] = Number(node.value);
+      }
+    }
+    try {
+      const result = await api("/api/settings", { method: "POST", body: { ai } });
+      state.settings = result.settings;
+      renderSettings(state.settings);
+      toast("AI settings saved and applied live.", "good");
+      loadSummary();
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  async function resetAi() {
+    if (!confirm("Restore all AI behaviour values to the .env defaults?")) return;
+    try {
+      const result = await api("/api/settings", { method: "POST", body: { reset_ai: true } });
+      state.settings = result.settings;
+      renderSettings(state.settings);
+      toast("AI settings restored to .env defaults.", "good");
+      loadSummary();
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  // -- updates ------------------------------------------------------------
+  function renderUpdates() {
+    const u = state.updates;
+    if (!u) return;
+    const tag = $("#update-state-tag");
+    if (u.restarting) { tag.textContent = "restarting"; tag.className = "tag warn"; }
+    else if (u.busy) { tag.textContent = "updating"; tag.className = "tag warn"; }
+    else if (u.available) { tag.textContent = u.skipped_current ? "update skipped" : "update available"; tag.className = "tag " + (u.skipped_current ? "" : "warn"); }
+    else if (u.last_error) { tag.textContent = "check failed"; tag.className = "tag bad"; }
+    else { tag.textContent = "up to date"; tag.className = "tag good"; }
+
+    $("#update-status").innerHTML = `
+      <div class="kpis four" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:0">
+        <div class="kpi"><div class="label">Installed</div><div class="value">v${esc(ver(u.current))}</div><div class="sub">${esc(u.repo)} · ${esc(u.branch)}</div></div>
+        <div class="kpi"><div class="label">Latest on GitHub</div><div class="value">v${esc(ver(u.latest))}</div><div class="sub">${u.available ? "newer version available" : "you are current"}</div></div>
+      </div>
+      <div class="muted" style="font-size:11.5px;margin-top:10px">
+        Last checked: ${esc(dateTime(u.checked_at))}${u.published_at ? ` · published ${esc(dateTime(Date.parse(u.published_at) / 1000))}` : ""}
+        ${u.skipped ? ` · skipped version: v${esc(ver(u.skipped))}` : ""}
+        ${u.last_applied_version ? ` · last installed by updater: v${esc(ver(u.last_applied_version))}` : ""}
+      </div>`;
+
+    $("#update-check").disabled = Boolean(u.busy || u.restarting);
+    $("#update-apply").disabled = !u.available || Boolean(u.busy || u.restarting);
+    $("#update-skip").disabled = !u.available || Boolean(u.busy || u.restarting);
+    const link = $("#update-release-link");
+    link.href = u.release_url || "#";
+    link.classList.toggle("hidden", !u.release_url);
+
+    $("#update-auto-check").checked = Boolean(u.auto_check);
+    $("#update-meta").textContent = `Auto-check ${u.auto_check ? "on" : "off"} · checks every ${u.interval_hours}h · updater target ${u.repo}@${u.branch}. Restarting Jarvis after an update is automatic.`;
+
+    const notes = $("#update-notes");
+    if (u.notes) notes.textContent = u.notes;
+    else if (u.available) notes.textContent = `Jarvis v${ver(u.latest)} is available on GitHub.`;
+    else notes.textContent = "No release notes to show. Jarvis is running the latest known version.";
+
+    const message = $("#update-message");
+    if (u.apply_error) {
+      message.innerHTML = `<div class="notice bad">Last update attempt failed: ${esc(u.apply_error)}</div>`;
+    } else if (u.last_error) {
+      message.innerHTML = `<div class="notice bad">Could not check GitHub: ${esc(u.last_error)}</div>`;
+    } else if (u.available && u.skipped_current) {
+      message.innerHTML = `<div class="notice warn">v${esc(ver(u.latest))} was skipped. It will not be offered automatically again; press “Update now” whenever you want it.</div>`;
+    } else if (u.available) {
+      message.innerHTML = `<div class="notice good">Jarvis v${esc(ver(u.latest))} is ready to install. Press “Update now”; the bot downloads, keeps your secrets and data, then restarts itself.</div>`;
+    } else {
+      message.innerHTML = `<div class="notice">Jarvis v${esc(ver(u.current))} is up to date.</div>`;
+    }
+  }
+
+  async function loadUpdates(check = false) {
+    try {
+      if (check) {
+        state.updates = await api("/api/updates/check", { method: "POST", body: {} });
+      } else {
+        state.updates = await api("/api/updates");
+      }
+      renderUpdates();
+      if (check) toast("Update check complete.");
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  async function applyUpdate() {
+    const u = state.updates || {};
+    if (!u.available) return;
+    if (!confirm(`Download and install Jarvis v${ver(u.latest)}? Jarvis will restart automatically when the update finishes.`)) return;
+    const oldVersion = u.current;
+    try {
+      const result = await api("/api/updates/apply", { method: "POST", body: {} });
+      toast(result.message || "Update started.");
+      state.updates = { ...u, busy: true, restarting: true };
+      renderUpdates();
+      watchRestart(oldVersion, result.latest || u.latest);
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  function watchRestart(oldVersion, targetVersion) {
+    const started = Date.now();
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch("/api/health", { cache: "no-store" });
+        if (!response.ok) return;
+        const health = await response.json();
+        const restarted = health.version === targetVersion && health.version !== oldVersion;
+        const cameBack = Date.now() - started > 5000 && Number(health.uptime || 0) < (Date.now() - started) / 1000 + 5;
+        if (restarted || cameBack) {
+          clearInterval(timer);
+          toast(`Jarvis is back online${health.version ? ` on v${health.version}` : ""}.`, "good");
+          await loadSummary();
+          await loadUpdates(false);
+          refreshCurrent();
+        }
+      } catch (error) { /* process is restarting */ }
+      if (Date.now() - started > 180000) {
+        clearInterval(timer);
+        toast("Jarvis did not come back automatically. Check the logs or restart it manually.", "bad");
+      }
+    }, 2000);
+  }
+
+  async function skipUpdate() {
+    const u = state.updates || {};
+    if (!u.available) return;
+    if (!confirm(`Skip v${ver(u.latest)}? Jarvis will not ask again for this version, but you can still install it here later.`)) return;
+    try {
+      state.updates = await api("/api/updates/skip", { method: "POST", body: {} });
+      renderUpdates();
+      toast(`Skipped v${ver(u.latest)}.`);
+      loadSummary();
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  // -- logs ---------------------------------------------------------------
+  function renderLogsInto(container, rows, compact = false) {
+    if (!container) return;
+    const list = rows || [];
+    const query = compact ? "" : state.logQuery.trim().toLowerCase();
+    const filtered = query ? list.filter((row) => String(row.message || "").toLowerCase().includes(query)) : list;
+    const shown = compact ? filtered.slice(-40) : filtered;
+    container.innerHTML = shown.length ? shown.map((row) => `
       <div class="log">
-        <span class="time">${esc(clock(row.at))}</span>
+        <span class="time" title="${esc(new Date(row.at * 1000).toLocaleString())}">${esc(compact ? clock(row.at) : clockSec(row.at))}</span>
         <span class="lvl ${esc(row.level)}">${esc(row.level)}</span>
         <span class="msg">${esc(row.message)}</span>
       </div>
-    `).join("") : `<div class="empty">No log lines captured yet.</div>`;
-    const node = $("#logs");
-    node.scrollTop = node.scrollHeight;
+    `).join("") : `<div class="empty">${query ? "No log lines match that filter." : "No log lines captured yet."}</div>`;
+    if (!compact && state.logFollow) container.scrollTop = container.scrollHeight;
+    if (!compact && $("#log-count")) $("#log-count").textContent = `${shown.length} line${shown.length === 1 ? "" : "s"}`;
   }
 
-  // -- loading ------------------------------------------------------------
-  async function loadAll(quiet = false) {
-    try {
-      const usagePath = `/api/usage?hours=${state.hours}&bucket=${state.bucket}`;
-      const [summary, models, usage, guilds, logs] = await Promise.all([
-        api("/api/summary"), api("/api/models"), api(usagePath), api("/api/guilds"), api("/api/logs?limit=200"),
-      ]);
-      state.summary = summary;
-      state.models = models;
-      state.usage = usage;
-      state.guilds = guilds;
-      state.logs = logs;
-      showError("");
-      renderSummary(); renderUsage(); renderModels(); renderGuilds(); renderLogs();
-    } catch (error) {
-      showError(`Could not load the panel: ${error.message}`);
-      if (!quiet) toast(error.message, true);
-    }
-  }
-
-  async function loadUsage() {
-    try {
-      state.usage = await api(`/api/usage?hours=${state.hours}&bucket=${state.bucket}`);
-      renderUsage();
-    } catch (error) {
-      toast(error.message, true);
-    }
+  function renderLogs() {
+    renderLogsInto($("#logs"), state.logs || []);
+    renderLogsInto($("#ov-logs"), state.overviewLogs || state.logs || [], true);
   }
 
   async function loadLogs() {
     try {
-      const level = $("#log-level").value;
-      state.logs = await api(`/api/logs?limit=200${level ? `&level=${encodeURIComponent(level)}` : ""}`);
+      const level = state.logLevel;
+      const data = await api(`/api/logs?limit=500${level ? `&level=${encodeURIComponent(level)}` : ""}`);
+      state.logs = data.logs || [];
       renderLogs();
-    } catch (error) {
-      toast(error.message, true);
-    }
+    } catch (error) { toast(error.message, "bad"); }
+  }
+
+  // -- loading ------------------------------------------------------------
+  async function loadSummary() {
+    state.summary = await api("/api/summary");
+    renderTopbar();
+    renderOverview();
   }
 
   async function loadModels() {
+    state.models = await api("/api/models");
+    renderModels();
+  }
+
+  async function loadUsage() {
+    state.usage = await api(`/api/usage?hours=${state.hours}&bucket=${state.bucket}`);
+    renderUsage();
+  }
+
+  async function loadGuilds() {
+    state.guilds = await api("/api/guilds");
+    renderGuilds();
+  }
+
+  async function loadOverviewExtras() {
+    const [models, guilds, logs] = await Promise.all([
+      api("/api/models"), api("/api/guilds"), api("/api/logs?limit=120"),
+    ]);
+    state.models = models;
+    state.guilds = guilds;
+    state.overviewLogs = logs.logs || [];
+    renderGuilds();
+    renderOverview();
+  }
+
+  async function refreshCurrent(quiet = false) {
     try {
-      state.models = await api("/api/models");
-      state.summary = await api("/api/summary");
-      renderModels(); renderSummary();
+      await loadSummary();
+      if (state.page === "overview") await loadOverviewExtras();
+      else if (state.page === "models") await loadModels();
+      else if (state.page === "usage") await loadUsage();
+      else if (state.page === "logs") await loadLogs();
+      else if (state.page === "updates") {
+        state.updates = await api("/api/updates");
+        renderUpdates();
+      } else if (state.page === "control" && !quiet) {
+        await loadProfile(true);
+      }
+      showError("");
     } catch (error) {
-      toast(error.message, true);
+      showError(`Could not load the control room: ${error.message}`);
+      if (!quiet) toast(error.message, "bad");
     }
   }
 
-  // -- actions ------------------------------------------------------------
-  async function useModel(provider, model) {
-    try {
-      await api("/api/models/select", { method: "POST", body: { provider, model } });
-      toast(`Now using ${provider}:${model}`);
-      await loadModels();
-    } catch (error) { toast(error.message, true); }
+  async function showPage(page, force = true) {
+    if (!PAGE_META[page]) page = "overview";
+    state.page = page;
+    localStorage.setItem("jarvis.page", page);
+    if (location.hash.replace(/^#/, "") !== page) {
+      history.replaceState(null, "", `#${page}`);
+    }
+    $$(".nav button[data-page]").forEach((node) => node.classList.toggle("active", node.dataset.page === page));
+    $$(".page").forEach((node) => node.classList.toggle("hidden", node.dataset.page !== page));
+    $("#page-title").textContent = PAGE_META[page][0];
+    $("#page-sub").textContent = PAGE_META[page][1];
+    window.scrollTo({ top: 0 });
+    await refreshCurrent(true);
+    if (page === "control") {
+      await loadProfile(true);
+    } else if (page === "servers") {
+      await loadGuilds();
+    } else if (page === "settings") {
+      await loadSettings();
+    } else if (page === "updates") {
+      await loadUpdates(false);
+    }
   }
 
-  async function toggleModel(provider, model, disabled) {
+  // -- events -------------------------------------------------------------
+  document.addEventListener("click", async (event) => {
+    const navButton = event.target.closest(".nav button[data-page]");
+    if (navButton) { showPage(navButton.dataset.page); return; }
+    const goto = event.target.closest("[data-goto]");
+    if (goto) { showPage(goto.dataset.goto); return; }
+    if (event.target.closest("#update-badge")) { showPage("updates"); return; }
+    const quick = event.target.closest("[data-quick-presence]");
+    if (quick) { quickPresence(quick.dataset.quickPresence); return; }
+    const statusChoice = event.target.closest("[data-status-choice]");
+    if (statusChoice) {
+      state.selectedStatus = statusChoice.dataset.statusChoice;
+      renderStatusChoices();
+      renderProfilePreview();
+      return;
+    }
+    const button = event.target.closest("[data-action]");
+    if (!button) return;
+    const action = button.dataset.action;
+    const provider = button.dataset.provider;
+    const model = button.dataset.model;
     try {
-      await api("/api/models/state", { method: "POST", body: { provider, model, disabled } });
-      toast(`${disabled ? "Disabled" : "Enabled"} ${provider}:${model}`);
-      await loadModels();
-    } catch (error) { toast(error.message, true); }
-  }
-
-  async function resetModel(provider, model) {
-    try {
-      await api("/api/models/reset", { method: "POST", body: { provider, model } });
-      toast(`Reset ${provider}:${model}`);
-      await loadModels();
-    } catch (error) { toast(error.message, true); }
-  }
+      if (action === "use") {
+        await api("/api/models/select", { method: "POST", body: { provider, model } });
+        toast(`Now using ${provider}:${model}. Pinned across restarts.`, "good");
+        await loadModels(); await loadSummary();
+      } else if (action === "toggle") {
+        const disabled = button.dataset.disabled === "1";
+        await api("/api/models/state", { method: "POST", body: { provider, model, disabled } });
+        toast(`${disabled ? "Disabled" : "Enabled"} ${provider}:${model}.`);
+        await loadModels(); await loadSummary();
+      } else if (action === "reset") {
+        await api("/api/models/reset", { method: "POST", body: { provider, model } });
+        toast(`Reset ${provider}:${model}.`);
+        await loadModels(); await loadSummary();
+      } else if (action === "save-guild") {
+        await saveGuild(button.dataset.guild);
+      }
+    } catch (error) { toast(error.message, "bad"); }
+  });
 
   async function saveGuild(guildId) {
     const card = document.querySelector(`.guild[data-guild="${CSS.escape(guildId)}"]`);
@@ -687,49 +1623,138 @@
       const result = await api(`/api/guilds/${encodeURIComponent(guildId)}`, { method: "POST", body });
       state.guilds = { guilds: (state.guilds.guilds || []).map((row) => row.id === result.guild.id ? result.guild : row) };
       renderGuilds();
-      toast("Server settings saved.");
-    } catch (error) { toast(error.message, true); }
+      toast("Server settings saved.", "good");
+      loadSummary();
+    } catch (error) { toast(error.message, "bad"); }
   }
 
-  // -- events -------------------------------------------------------------
-  document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-action]");
-    if (!button) return;
-    const action = button.dataset.action;
-    const provider = button.dataset.provider;
-    const model = button.dataset.model;
-    if (action === "use") useModel(provider, model);
-    else if (action === "toggle") toggleModel(provider, model, button.dataset.disabled === "1");
-    else if (action === "reset") resetModel(provider, model);
-    else if (action === "save-guild") saveGuild(button.dataset.guild);
-  });
-
-  $("#range").addEventListener("click", (event) => {
+  $("#range")?.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-hours]");
     if (!button) return;
     state.hours = Number(button.dataset.hours);
     state.bucket = Number(button.dataset.bucket);
     $("#range").querySelectorAll("button").forEach((node) => node.classList.toggle("active", node === button));
-    loadUsage();
+    loadUsage().catch((error) => toast(error.message, "bad"));
   });
 
-  $("#usage-provider").addEventListener("change", (event) => {
+  $("#usage-provider")?.addEventListener("change", (event) => {
     state.provider = event.target.value;
     renderUsage();
   });
 
-  $("#refresh").addEventListener("click", () => loadAll());
-  $("#model-search").addEventListener("input", (event) => {
-    state.search = event.target.value;
+  $("#usage-metric")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-metric]");
+    if (!button) return;
+    state.metric = button.dataset.metric;
+    $("#usage-metric").querySelectorAll("button").forEach((node) => node.classList.toggle("active", node === button));
+    renderUsage();
+  });
+
+  $("#model-search")?.addEventListener("input", (event) => {
+    state.modelSearch = event.target.value;
     renderModels();
   });
-  $("#log-level").addEventListener("change", loadLogs);
 
-  setInterval(() => {
-    if (!document.hidden && $("#auto-refresh").checked) loadAll(true);
-  }, 12000);
+  $("#reset-all-models")?.addEventListener("click", async () => {
+    if (!confirm("Re-enable every model and clear all cooldowns and failure counters?")) return;
+    try {
+      await api("/api/models/reset-all", { method: "POST", body: {} });
+      toast("All model health reset.", "good");
+      await loadModels(); await loadSummary();
+    } catch (error) { toast(error.message, "bad"); }
+  });
 
-  loadAll();
+  $("#refresh")?.addEventListener("click", () => showPage(state.page));
+  $("#auto-refresh")?.addEventListener("change", (event) => {
+    if (state.timer) clearInterval(state.timer);
+    state.timer = event.target.checked ? setInterval(() => {
+      if (!document.hidden) refreshCurrent(true);
+    }, 10000) : null;
+  });
+
+  // profile events
+  $("#profile-bio")?.addEventListener("input", (event) => {
+    $("#bio-count").textContent = String(event.target.value.length);
+    renderProfilePreview();
+  });
+  $("#profile-username")?.addEventListener("input", renderProfilePreview);
+  $("#profile-avatar-file")?.addEventListener("change", async (event) => {
+    try {
+      const data = await readImageFile(event.target.files[0], "avatar");
+      if (data) { state.profileFiles.avatar = data; state.profileFiles.removeAvatar = false; renderProfilePreview(); }
+    } catch (error) { toast(error.message, "bad"); event.target.value = ""; }
+  });
+  $("#profile-banner-file")?.addEventListener("change", async (event) => {
+    try {
+      const data = await readImageFile(event.target.files[0], "banner");
+      if (data) { state.profileFiles.banner = data; state.profileFiles.removeBanner = false; renderProfilePreview(); }
+    } catch (error) { toast(error.message, "bad"); event.target.value = ""; }
+  });
+  $("#profile-avatar-remove")?.addEventListener("click", () => {
+    state.profileFiles.avatar = null; state.profileFiles.removeAvatar = true;
+    if ($("#profile-avatar-file")) $("#profile-avatar-file").value = "";
+    renderProfilePreview();
+  });
+  $("#profile-banner-remove")?.addEventListener("click", () => {
+    state.profileFiles.banner = null; state.profileFiles.removeBanner = true;
+    if ($("#profile-banner-file")) $("#profile-banner-file").value = "";
+    renderProfilePreview();
+  });
+  $("#save-profile")?.addEventListener("click", saveProfile);
+
+  // presence events
+  $("#presence-activity-type")?.addEventListener("change", updateStreamVisibility);
+  $("#save-presence")?.addEventListener("click", savePresence);
+
+  // settings events
+  $("#prompt-input")?.addEventListener("input", (event) => {
+    $("#prompt-count").textContent = String(event.target.value.length);
+  });
+  $("#save-prompt")?.addEventListener("click", savePrompt);
+  $("#reset-prompt")?.addEventListener("click", resetPrompt);
+  $("#save-ai")?.addEventListener("click", saveAi);
+  $("#reset-ai")?.addEventListener("click", resetAi);
+
+  // update events
+  $("#update-check")?.addEventListener("click", () => loadUpdates(true));
+  $("#update-apply")?.addEventListener("click", applyUpdate);
+  $("#update-skip")?.addEventListener("click", skipUpdate);
+  $("#update-auto-check")?.addEventListener("change", async (event) => {
+    try {
+      const result = await api("/api/settings", { method: "POST", body: { updates: { auto_check: event.target.checked } } });
+      state.updates = { ...(state.updates || {}), auto_check: result.settings.updates.auto_check };
+      renderUpdates();
+      toast(`Automatic update checks ${event.target.checked ? "enabled" : "disabled"}.`);
+    } catch (error) {
+      toast(error.message, "bad");
+      event.target.checked = !event.target.checked;
+    }
+  });
+
+  // logs events
+  $("#log-level")?.addEventListener("change", (event) => {
+    state.logLevel = event.target.value;
+    loadLogs();
+  });
+  $("#log-search")?.addEventListener("input", (event) => {
+    state.logQuery = event.target.value;
+    renderLogs();
+  });
+  $("#log-follow")?.addEventListener("change", (event) => {
+    state.logFollow = event.target.checked;
+    if (state.logFollow) { const node = $("#logs"); if (node) node.scrollTop = node.scrollHeight; }
+  });
+  $("#log-refresh")?.addEventListener("click", () => loadLogs());
+
+  // -- boot ---------------------------------------------------------------
+  window.addEventListener("hashchange", () => {
+    const target = location.hash.replace(/^#/, "");
+    if (PAGE_META[target] && target !== state.page) showPage(target);
+  });
+  if (!PAGE_META[state.page]) state.page = "overview";
+  $("#auto-refresh").checked = true;
+  state.timer = setInterval(() => { if (!document.hidden) refreshCurrent(true); }, 10000);
+  showPage(state.page);
 })();
 </script>
 </body>

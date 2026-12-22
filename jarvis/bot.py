@@ -1,9 +1,12 @@
-"""Jarvis v3 Discord client."""
+"""Jarvis 3.5 Discord client."""
 
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import logging
+import os
 import re
 import time
 from collections import deque
@@ -11,7 +14,6 @@ from typing import Any
 
 import aiohttp
 import discord
-from discord import app_commands
 
 from . import triggers
 from .actions import *  # noqa: F401,F403  (imports every action module)
@@ -25,6 +27,8 @@ from .context import ActionContext
 from .database import Database
 from .features import Features
 from .memory import ConversationMemory
+from .runtime import AI_FIELDS, RuntimeState, apply_runtime_settings, coerce_presence
+from .updater import AutoUpdater
 from .util import humanize_mentions, split_message, truncate, utcnow
 from .actions.voice import MusicManager
 
@@ -41,6 +45,26 @@ FORGET_RE = re.compile(
 )
 
 
+def _decode_image(value: Any, label: str) -> bytes:
+    text = str(value or "").strip()
+    match = re.match(
+        r"^data:image/(?:png|jpe?g|gif|webp);base64,(.+)$",
+        text,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if not match:
+        raise ValueError(f"{label} must be a PNG, JPEG, GIF, or WebP image.")
+    try:
+        raw = base64.b64decode(match.group(1), validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError(f"{label} image data is not valid base64.") from None
+    if not raw:
+        raise ValueError(f"{label} image is empty.")
+    if len(raw) > 8 * 1024 * 1024:
+        raise ValueError(f"{label} is too large (maximum 8 MB).")
+    return raw
+
+
 class JarvisBot(discord.Client):
     def __init__(self, settings):
         intents = discord.Intents.default()
@@ -55,7 +79,16 @@ class JarvisBot(discord.Client):
             ),
         )
         self.settings = settings
-        self.tree = app_commands.CommandTree(self)
+        state_path = getattr(settings, "state_path", None)
+        if not state_path:
+            base = getattr(settings, "base_dir", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            state_path = os.path.join(str(base), "jarvis_runtime.json")
+        self.runtime = RuntimeState(state_path)
+        self._default_ai_settings = {
+            key: getattr(self.settings, attr, None)
+            for key, (attr, _kind, _low, _high) in AI_FIELDS.items()
+        }
+        apply_runtime_settings(self.settings, self.runtime)
         self.db = Database(
             self,
             category_name=settings.data_category_name,
@@ -68,6 +101,8 @@ class JarvisBot(discord.Client):
         self.agent: JarvisAgent | None = None
         self.usage = UsageTracker(getattr(settings, "usage_path", None))
         self.web = None
+        self.updater = AutoUpdater(self)
+        self._updater_started = False
         self.confirmations = ConfirmationManager(settings)
         self.approvals = ApprovalManager(self)
         self.features = Features(self)
@@ -87,10 +122,17 @@ class JarvisBot(discord.Client):
     async def setup_hook(self) -> None:
         self.session = aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=120),
-            headers={"User-Agent": "Jarvis/2.0 (Discord bot)"},
+            headers={"User-Agent": "Jarvis/3.5 (Discord bot)"},
         )
         self.router = ModelRouter(self.settings, self.session, usage=self.usage)
         await self.router.initialize(discover=self.settings.auto_discover)
+        pinned = self.runtime.get("model.pinned")
+        if isinstance(pinned, dict) and pinned.get("provider") and pinned.get("model"):
+            try:
+                target = self.router.force(str(pinned["provider"]), str(pinned["model"]))
+                log.info("Restored pinned model %s", target.label)
+            except ValueError:
+                log.warning("Saved pinned model is no longer available: %s", pinned)
         self.agent = JarvisAgent(self)
 
         if getattr(self.settings, "web_enabled", False):
@@ -103,9 +145,6 @@ class JarvisBot(discord.Client):
                 log.exception("Could not start the web control panel")
                 self.web = None
 
-        from .slash import setup_commands
-
-        await setup_commands(self)
         log.info("Setup complete; %d AI targets loaded", len(self.router.targets))
 
     async def on_ready(self) -> None:
@@ -130,29 +169,23 @@ class JarvisBot(discord.Client):
             except Exception:
                 log.exception("Could not start community features")
         try:
-            await self.change_presence(
-                activity=discord.Activity(
-                    type=discord.ActivityType.listening,
-                    name="“Jarvis” — at your service",
-                ),
-                status=discord.Status.online,
+            await self.apply_presence(
+                self.runtime.get("presence", {}) or {},
+                persist=False,
+                log_change=False,
             )
         except Exception:
-            pass
-        if not getattr(self, "_synced", False):
-            try:
-                if self.settings.guild_id:
-                    guild = discord.Object(id=self.settings.guild_id)
-                    self.tree.copy_global_to(guild=guild)
-                    await self.tree.sync(guild=guild)
-                else:
-                    await self.tree.sync()
-                self._synced = True
-                log.info("Slash commands synced")
-            except Exception:
-                log.exception("Slash command sync failed")
+            log.exception("Could not apply the saved presence")
+        if not self._updater_started:
+            self._updater_started = True
+            self.updater.start()
 
     async def close(self) -> None:
+        if self.updater is not None:
+            try:
+                await self.updater.stop()
+            except Exception:
+                log.debug("Updater shutdown failed", exc_info=True)
         if self.web is not None:
             try:
                 await self.web.stop()
@@ -429,6 +462,145 @@ class JarvisBot(discord.Client):
                 ImageInput(data=data, mime=content_type, name=attachment.filename)
             )
         return images
+
+    # -- control room: presence and profile --------------------------------
+    async def apply_presence(
+        self,
+        data: dict[str, Any],
+        *,
+        persist: bool = True,
+        log_change: bool = True,
+    ) -> dict[str, Any]:
+        """Change Discord status/activity and remember the choice."""
+        current = self.runtime.get("presence", {}) or {}
+        presence = coerce_presence(data or {}, current)
+        if self.user is None:
+            raise RuntimeError("Discord is not connected yet.")
+        status_map = {
+            "online": discord.Status.online,
+            "idle": discord.Status.idle,
+            "dnd": discord.Status.dnd,
+            "invisible": discord.Status.invisible,
+        }
+        activity = None
+        kind = presence["activity_type"]
+        if kind != "none":
+            name = presence["activity_text"]
+            if kind == "streaming":
+                activity = discord.Streaming(name=name, url=presence["stream_url"])
+            else:
+                types = {
+                    "playing": discord.ActivityType.playing,
+                    "watching": discord.ActivityType.watching,
+                    "listening": discord.ActivityType.listening,
+                    "competing": discord.ActivityType.competing,
+                }
+                activity = discord.Activity(type=types[kind], name=name)
+        try:
+            await self.change_presence(activity=activity, status=status_map[presence["status"]])
+        except discord.HTTPException as exc:
+            raise RuntimeError(f"Discord rejected the presence change: {exc}") from exc
+        if persist:
+            self.runtime.set("presence", presence)
+        if log_change:
+            detail = (
+                "no activity"
+                if kind == "none"
+                else f"{kind} {presence['activity_text']!r}"
+            )
+            log.info("Presence updated: %s (%s)", presence["status"], detail)
+        return presence
+
+    def profile_dict(self) -> dict[str, Any]:
+        user = getattr(self, "user", None)
+        avatar = getattr(user, "avatar", None)
+        banner = getattr(user, "banner", None)
+        display_avatar = getattr(user, "display_avatar", None)
+        return {
+            "id": str(getattr(user, "id", "") or ""),
+            "username": str(getattr(user, "name", "") or ""),
+            "display_name": str(getattr(user, "display_name", "") or getattr(user, "name", "") or "Jarvis"),
+            "avatar_url": str(getattr(avatar, "url", "") or getattr(display_avatar, "url", "") or "") or None,
+            "banner_url": str(getattr(banner, "url", "") or "") or None,
+            "bio": str(self.runtime.get("profile.bio", "") or ""),
+        }
+
+    async def update_profile(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Update username, avatar, banner or bio from the control room."""
+        if self.user is None:
+            raise RuntimeError("Discord is not connected yet.")
+        changed: list[str] = []
+        warnings: list[str] = []
+        kwargs: dict[str, Any] = {}
+
+        if "username" in data and data.get("username") is not None:
+            username = str(data.get("username") or "").strip()
+            if not username:
+                raise ValueError("Username cannot be empty.")
+            if not 2 <= len(username) <= 32:
+                raise ValueError("Username must be between 2 and 32 characters.")
+            if username != self.user.name:
+                kwargs["username"] = username
+
+        if "avatar" in data:
+            value = data.get("avatar")
+            if value in (None, ""):
+                if getattr(self.user, "avatar", None) is not None:
+                    kwargs["avatar"] = None
+            else:
+                kwargs["avatar"] = _decode_image(value, "Avatar")
+
+        if "banner" in data:
+            value = data.get("banner")
+            if value in (None, ""):
+                if getattr(self.user, "banner", None) is not None:
+                    kwargs["banner"] = None
+            else:
+                kwargs["banner"] = _decode_image(value, "Banner")
+
+        if kwargs:
+            try:
+                await self.user.edit(**kwargs)
+            except discord.HTTPException as exc:
+                raise RuntimeError(f"Discord rejected the profile change: {exc}") from exc
+            if "username" in kwargs:
+                changed.append("username")
+            if "avatar" in kwargs:
+                changed.append("avatar removed" if kwargs["avatar"] is None else "avatar")
+            if "banner" in kwargs:
+                changed.append("banner removed" if kwargs["banner"] is None else "banner")
+
+        bio_synced: bool | None = None
+        if "bio" in data:
+            bio = str(data.get("bio") or "").strip()
+            if len(bio) > 400:
+                raise ValueError("Bio must be 400 characters or fewer.")
+            if bio != str(self.runtime.get("profile.bio", "") or ""):
+                self.runtime.set("profile.bio", bio)
+                changed.append("bio")
+                try:
+                    await self.http.request(
+                        discord.http.Route("PATCH", "/applications/@me"),
+                        json={"description": bio},
+                    )
+                    bio_synced = True
+                except Exception as exc:
+                    bio_synced = False
+                    warnings.append(
+                        "Bio saved locally and used in Jarvis's prompt, but Discord did not "
+                        f"accept the remote application description ({truncate(str(exc), 160)})."
+                    )
+                    log.warning("Could not sync application description: %s", exc)
+
+        if changed:
+            log.info("Control room updated profile: %s", ", ".join(changed))
+        return {
+            "ok": True,
+            "changed": changed,
+            "warnings": warnings,
+            "bio_synced": bio_synced,
+            "profile": self.profile_dict(),
+        }
 
     # -- auditing ----------------------------------------------------------
     def _guild_channel(self, guild: discord.Guild | None, key: str, fallback_id: int = 0):

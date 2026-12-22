@@ -2,7 +2,7 @@
 
 ``jarvis.actions`` is imported once during startup.  Each module calls the
 ``@tool`` decorator at import time, which fills the global tool registry used by
-the AI agent and the slash commands.
+the AI agent (the only interface; there are no slash commands).
 """
 
 from __future__ import annotations

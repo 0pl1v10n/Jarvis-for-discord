@@ -1,4 +1,4 @@
-"""Discord channel-backed persistence for Jarvis v3.
+"""Discord channel-backed persistence for Jarvis 3.5.
 
 Jarvis no longer writes a database file.  Instead it keeps its data in a
 private category inside each guild.  Every data domain (levels, economy,

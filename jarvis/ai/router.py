@@ -189,13 +189,23 @@ class ModelRouter:
                 state.cooldown_until = 0.0
                 return target
         # Add it on the fly if the provider exists.
-        if provider in self.providers:
-            target = ModelTarget(provider=provider, model=model)
+        actual = provider if provider in self.providers else provider.lower()
+        if actual in self.providers:
+            target = ModelTarget(provider=actual, model=model)
             self.targets.append(target)
             self.states.setdefault(target.label, TargetState())
             self.current_index = len(self.targets) - 1
             return target
         raise ValueError(f"Unknown provider/model: {provider}:{model}")
+
+    def reset_all(self) -> int:
+        """Clear every cooldown/failure and re-enable every model."""
+        for state in self.states.values():
+            state.disabled = False
+            state.cooldown_until = 0.0
+            state.failures = 0
+            state.last_error = ""
+        return len(self.states)
 
     def set_disabled(self, provider: str, model: str, disabled: bool) -> TargetState:
         """Enable or disable one model without restarting the bot."""

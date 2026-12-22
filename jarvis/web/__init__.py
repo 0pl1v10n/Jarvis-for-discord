@@ -1,9 +1,8 @@
-"""Local web control panel.
+"""Local Jarvis control room web server.
 
-The panel is deliberately small and dependency-free: aiohttp serves one HTML
-page plus a handful of JSON endpoints, and the page draws its own charts with
-inline SVG.  Nothing is loaded from a CDN, so it also works on an air-gapped
-machine.
+The control room is deliberately dependency-free: aiohttp serves one HTML page
+plus JSON endpoints, and the page draws its own charts with inline SVG.  Nothing
+is loaded from a CDN, so it also works on an air-gapped machine.
 
 Security defaults:
 
@@ -12,11 +11,13 @@ Security defaults:
   ``Authorization: Bearer``);
 * exposing the panel on a non-loopback address without a token is refused;
 * mutating requests must carry ``X-Requested-With: jarvis-web``, which blocks
-  simple cross-site form posts.
+  simple cross-site form posts;
+* API keys and the Discord token are never returned by any endpoint.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import logging
@@ -26,8 +27,11 @@ from typing import Any
 
 from aiohttp import web
 
+from ..ai.prompt import PERSONA
 from ..logging_setup import recent_logs
+from ..runtime import AI_FIELDS, coerce_ai_value
 from ..util import utcnow
+from ..version import VERSION_NAME, __version__
 
 log = logging.getLogger(__name__)
 
@@ -69,7 +73,7 @@ class WebPanel:
     async def start(self) -> None:
         if not self.token and self.host not in LOOPBACK:
             raise RuntimeError(
-                "Refusing to expose the web panel on "
+                "Refusing to expose the control room on "
                 f"{self.host} without JARVIS_WEB_TOKEN. Set a token or bind to 127.0.0.1."
             )
 
@@ -77,21 +81,38 @@ class WebPanel:
         app.router.add_get("/", self._index)
         app.router.add_get("/api/health", self._health)
         app.router.add_get("/api/summary", self._summary)
+        app.router.add_get("/api/profile", self._profile_get)
+        app.router.add_post("/api/profile", self._profile_update)
+        app.router.add_post("/api/presence", self._presence_update)
         app.router.add_get("/api/models", self._models)
-        app.router.add_get("/api/usage", self._usage)
-        app.router.add_get("/api/guilds", self._guilds)
-        app.router.add_get("/api/logs", self._logs)
         app.router.add_post("/api/models/select", self._select_model)
         app.router.add_post("/api/models/state", self._model_state)
         app.router.add_post("/api/models/reset", self._reset_model)
+        app.router.add_post("/api/models/reset-all", self._reset_all_models)
+        app.router.add_get("/api/usage", self._usage)
+        app.router.add_get("/api/guilds", self._guilds)
         app.router.add_post("/api/guilds/{guild_id}", self._update_guild)
+        app.router.add_get("/api/settings", self._settings_get)
+        app.router.add_post("/api/settings", self._settings_update)
+        app.router.add_get("/api/updates", self._updates_status)
+        app.router.add_post("/api/updates/check", self._updates_check)
+        app.router.add_post("/api/updates/apply", self._updates_apply)
+        app.router.add_post("/api/updates/skip", self._updates_skip)
+        app.router.add_get("/api/logs", self._logs)
         self.app = app
 
         self.runner = web.AppRunner(app, access_log=None)
         await self.runner.setup()
         self.site = web.TCPSite(self.runner, self.host, self.port)
         await self.site.start()
-        log.info("Web control panel: http://%s:%d", self.host, self.port)
+        shown = "127.0.0.1" if self.host in {"0.0.0.0", "::", ""} else self.host
+        self.url = f"http://{shown}:{self.port}"
+        log.info(
+            "Website online at %s — %s control room is ready%s",
+            self.url,
+            VERSION_NAME,
+            " (token required)" if self.token else "",
+        )
 
     async def stop(self) -> None:
         if self.runner is not None:
@@ -99,6 +120,7 @@ class WebPanel:
             self.runner = None
             self.site = None
             self.app = None
+            log.info("Control room website is offline")
 
     # -- auth --------------------------------------------------------------
     @web.middleware
@@ -121,7 +143,7 @@ class WebPanel:
                 supplied = request.cookies.get(COOKIE, "")
             if not hmac.compare_digest(supplied, self.token):
                 if request.path.startswith("/api/"):
-                    return _json({"error": "Unauthorized. Provide the panel token."}, 401)
+                    return _json({"error": "Unauthorized. Provide the control room token."}, 401)
                 return web.Response(
                     text=self._login_page(),
                     content_type="text/html",
@@ -148,26 +170,30 @@ class WebPanel:
         return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jarvis · sign in</title>
+<title>Jarvis 3.5 · Control room sign in</title>
 <style>
   :root { color-scheme: dark; }
   body { margin:0; min-height:100vh; display:grid; place-items:center;
          font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-         background:#0b0d14; color:#e7eaf3; }
-  form { width:min(360px,90vw); padding:28px; border-radius:16px;
-         background:#121522; border:1px solid #232838; box-shadow:0 18px 50px #0008; }
+         background:radial-gradient(700px 420px at 50% 0%, #1b1840, #090b11 70%); color:#e7eaf3; }
+  form { width:min(380px,90vw); padding:28px; border-radius:16px;
+         background:#111521; border:1px solid #242a3b; box-shadow:0 18px 50px #0008; }
+  .mark { width:46px; height:46px; border-radius:13px; display:grid; place-items:center; font-size:23px;
+          background:linear-gradient(145deg,#7c6cff,#4133af); margin-bottom:14px; }
   h1 { margin:0 0 6px; font-size:20px; }
   p { margin:0 0 18px; color:#8f98ad; font-size:13px; }
   input { width:100%; box-sizing:border-box; padding:11px 13px; border-radius:9px;
           border:1px solid #2c3348; background:#0b0d14; color:#e7eaf3; font:inherit; }
   button { width:100%; margin-top:12px; padding:11px; border:0; border-radius:9px;
            background:#6d5dfc; color:#fff; font:600 14px inherit; cursor:pointer; }
+  button:hover { filter:brightness(1.08); }
 </style></head><body>
 <form method="get" action="/">
-  <h1>🤵 Jarvis control</h1>
-  <p>Enter the panel token from <code>JARVIS_WEB_TOKEN</code>.</p>
-  <input name="token" type="password" autofocus autocomplete="current-password" placeholder="Panel token">
-  <button type="submit">Unlock</button>
+  <div class="mark">🤵</div>
+  <h1>Jarvis control room</h1>
+  <p>Enter the token from <code>JARVIS_WEB_TOKEN</code> to unlock full control.</p>
+  <input name="token" type="password" autofocus autocomplete="current-password" placeholder="Control room token">
+  <button type="submit">Unlock control room</button>
 </form></body></html>"""
 
     # -- pages -------------------------------------------------------------
@@ -182,15 +208,19 @@ class WebPanel:
         return response
 
     async def _health(self, request: web.Request) -> web.Response:
+        updater = getattr(self.bot, "updater", None)
+        current = updater.current_version() if updater is not None else __version__
         return _json(
             {
                 "ok": True,
+                "website": "online",
+                "version": current,
                 "uptime": round(time.time() - self.started_at, 1),
                 "bot": self._bot_name(),
             }
         )
 
-    # -- data --------------------------------------------------------------
+    # -- helpers -----------------------------------------------------------
     def _bot_name(self) -> str:
         user = getattr(self.bot, "user", None)
         return str(getattr(user, "display_name", "") or getattr(user, "name", "") or "Jarvis")
@@ -201,6 +231,41 @@ class WebPanel:
 
     def _guilds_list(self) -> list[Any]:
         return list(getattr(self.bot, "guilds", []) or [])
+
+    def _profile_payload(self) -> dict[str, Any]:
+        bot = self.bot
+        if hasattr(bot, "profile_dict"):
+            try:
+                return bot.profile_dict()
+            except Exception:
+                log.debug("Profile snapshot failed", exc_info=True)
+        return {
+            "id": self._bot_id(),
+            "username": self._bot_name(),
+            "display_name": self._bot_name(),
+            "avatar_url": None,
+            "banner_url": None,
+            "bio": str(bot.runtime.get("profile.bio", "") or "") if hasattr(bot, "runtime") else "",
+        }
+
+    def _presence_payload(self) -> dict[str, Any]:
+        runtime = getattr(self.bot, "runtime", None)
+        saved = runtime.get("presence", {}) if runtime is not None else {}
+        live_status = getattr(getattr(self.bot, "status", None), "name", None)
+        activity = getattr(self.bot, "activity", None)
+        live_activity = ""
+        if activity is not None:
+            kind = getattr(getattr(activity, "type", None), "name", "activity")
+            name = getattr(activity, "name", "") or ""
+            live_activity = f"{kind} {name}".strip()
+        if not live_status:
+            live_status = saved.get("status", "online")
+        live_status = str(live_status).lower()
+        return {
+            "saved": saved,
+            "live_status": live_status,
+            "live_activity": live_activity,
+        }
 
     def _guild_row(self, guild: Any) -> dict[str, Any]:
         guild_id = _safe_int(getattr(guild, "id", 0))
@@ -261,6 +326,52 @@ class WebPanel:
             "roles": roles,
         }
 
+    def _effective_ai(self) -> dict[str, Any]:
+        settings = self.settings
+        return {
+            key: getattr(settings, attr, None)
+            for key, (attr, _kind, _low, _high) in AI_FIELDS.items()
+        }
+
+    def _default_ai(self) -> dict[str, Any]:
+        defaults = getattr(self.bot, "_default_ai_settings", None)
+        if isinstance(defaults, dict) and defaults:
+            return {key: defaults.get(key) for key in AI_FIELDS}
+        return self._effective_ai()
+
+    def _settings_payload(self) -> dict[str, Any]:
+        runtime = self.bot.runtime
+        updater = getattr(self.bot, "updater", None)
+        return {
+            "version": updater.current_version() if updater is not None else __version__,
+            "prompt": {
+                "system_prompt": str(runtime.get("prompt.system_prompt", "") or ""),
+                "default_persona": PERSONA,
+            },
+            "ai": {
+                "effective": self._effective_ai(),
+                "defaults": self._default_ai(),
+                "overrides": runtime.get("ai", {}) or {},
+                "fields": [
+                    {
+                        "key": key,
+                        "type": kind.__name__,
+                        "min": low,
+                        "max": high,
+                        "env_default": self._default_ai().get(key),
+                    }
+                    for key, (_attr, kind, low, high) in AI_FIELDS.items()
+                ],
+            },
+            "updates": {
+                "auto_check": bool(updater.auto_check()) if updater is not None else False,
+                "interval_hours": updater.interval_seconds() / 3600.0 if updater is not None else 6.0,
+                "repo": updater.repo if updater is not None else "",
+                "branch": updater.branch if updater is not None else "",
+            },
+        }
+
+    # -- data --------------------------------------------------------------
     async def _summary(self, request: web.Request) -> web.Response:
         bot = self.bot
         router = getattr(bot, "router", None)
@@ -288,8 +399,12 @@ class WebPanel:
                     "models": list(provider.models),
                 }
             )
+        updater = getattr(bot, "updater", None)
+        update_status = updater.status() if updater is not None else None
+        web_url = getattr(self, "url", f"http://{self.host}:{self.port}")
         return _json(
             {
+                "version": updater.current_version() if updater is not None else __version__,
                 "bot": {
                     "name": self._bot_name(),
                     "id": self._bot_id(),
@@ -300,6 +415,8 @@ class WebPanel:
                     "channels": sum(len(getattr(g, "channels", []) or []) for g in guilds),
                     "started_at": started.isoformat() if started else None,
                 },
+                "profile": self._profile_payload(),
+                "presence": self._presence_payload(),
                 "ai": {
                     "current": current,
                     "targets": len(statuses),
@@ -322,9 +439,28 @@ class WebPanel:
                     }
                     for row in statuses
                 ],
-                "web": {"host": self.host, "port": self.port, "auth": bool(self.token)},
+                "update": {
+                    "current": update_status["current"],
+                    "latest": update_status["latest"],
+                    "available": update_status["available"],
+                    "skipped_current": update_status["skipped_current"],
+                    "release_url": update_status["release_url"],
+                    "last_error": update_status["last_error"],
+                }
+                if update_status
+                else None,
+                "web": {
+                    "host": self.host,
+                    "port": self.port,
+                    "auth": bool(self.token),
+                    "url": web_url,
+                    "online": True,
+                },
             }
         )
+
+    async def _profile_get(self, request: web.Request) -> web.Response:
+        return _json({"profile": self._profile_payload(), "presence": self._presence_payload()})
 
     async def _models(self, request: web.Request) -> web.Response:
         router = getattr(self.bot, "router", None)
@@ -382,6 +518,15 @@ class WebPanel:
     async def _guilds(self, request: web.Request) -> web.Response:
         return _json({"guilds": [self._guild_row(guild) for guild in self._guilds_list()]})
 
+    async def _settings_get(self, request: web.Request) -> web.Response:
+        return _json(self._settings_payload())
+
+    async def _updates_status(self, request: web.Request) -> web.Response:
+        updater = getattr(self.bot, "updater", None)
+        if updater is None:
+            return _json({"error": "The updater is not available."}, 503)
+        return _json(updater.status())
+
     async def _logs(self, request: web.Request) -> web.Response:
         limit = _safe_int(request.query.get("limit"), 200)
         level = request.query.get("level") or None
@@ -394,6 +539,32 @@ class WebPanel:
         except Exception:
             return {}
         return data if isinstance(data, dict) else {}
+
+    async def _profile_update(self, request: web.Request) -> web.Response:
+        data = await self._body(request)
+        try:
+            result = await self.bot.update_profile(data)
+        except ValueError as exc:
+            return _json({"error": str(exc)}, 400)
+        except RuntimeError as exc:
+            return _json({"error": str(exc)}, 502)
+        except Exception as exc:
+            log.exception("Profile update failed")
+            return _json({"error": f"Could not update the profile: {exc}"}, 500)
+        return _json(result)
+
+    async def _presence_update(self, request: web.Request) -> web.Response:
+        data = await self._body(request)
+        try:
+            presence = await self.bot.apply_presence(data, persist=True, log_change=True)
+        except ValueError as exc:
+            return _json({"error": str(exc)}, 400)
+        except RuntimeError as exc:
+            return _json({"error": str(exc)}, 502)
+        except Exception as exc:
+            log.exception("Presence update failed")
+            return _json({"error": f"Could not update presence: {exc}"}, 500)
+        return _json({"ok": True, "presence": presence, "live": self._presence_payload()})
 
     async def _select_model(self, request: web.Request) -> web.Response:
         router = getattr(self.bot, "router", None)
@@ -408,7 +579,8 @@ class WebPanel:
             target = router.force(provider, model)
         except ValueError as exc:
             return _json({"error": str(exc)}, 400)
-        log.info("Web panel switched model to %s", target.label)
+        self.bot.runtime.set("model.pinned", {"provider": target.provider, "model": target.model})
+        log.info("Control room pinned model %s", target.label)
         return _json({"ok": True, "current": target.label})
 
     async def _model_state(self, request: web.Request) -> web.Response:
@@ -425,7 +597,7 @@ class WebPanel:
             router.set_disabled(provider, model, disabled)
         except ValueError as exc:
             return _json({"error": str(exc)}, 400)
-        log.info("Web panel %s model %s:%s", "disabled" if disabled else "enabled", provider, model)
+        log.info("Control room %s model %s:%s", "disabled" if disabled else "enabled", provider, model)
         return _json({"ok": True, "disabled": disabled})
 
     async def _reset_model(self, request: web.Request) -> web.Response:
@@ -441,8 +613,118 @@ class WebPanel:
             router.reset(provider, model)
         except ValueError as exc:
             return _json({"error": str(exc)}, 400)
-        log.info("Web panel reset model %s:%s", provider, model)
+        log.info("Control room reset model %s:%s", provider, model)
         return _json({"ok": True})
+
+    async def _reset_all_models(self, request: web.Request) -> web.Response:
+        router = getattr(self.bot, "router", None)
+        if router is None:
+            return _json({"error": "The AI router is not ready."}, 503)
+        count = router.reset_all()
+        log.info("Control room reset all model health")
+        return _json({"ok": True, "models": count})
+
+    async def _settings_update(self, request: web.Request) -> web.Response:
+        data = await self._body(request)
+        runtime = self.bot.runtime
+        settings = self.bot.settings
+        defaults = self._default_ai()
+
+        prompt_text: str | None = None
+        reset_prompt = bool(data.get("reset_prompt"))
+        if not reset_prompt and "system_prompt" in data:
+            prompt_text = str(data.get("system_prompt") or "").strip()
+            if len(prompt_text) > 12000:
+                return _json({"error": "The default prompt must be 12,000 characters or fewer."}, 400)
+
+        reset_ai = bool(data.get("reset_ai"))
+        ai_updates: dict[str, Any] = {}
+        ai_removals: list[str] = []
+        if not reset_ai and isinstance(data.get("ai"), dict):
+            for key, value in data["ai"].items():
+                if key not in AI_FIELDS:
+                    return _json({"error": f"Unknown AI setting: {key}"}, 400)
+                if value is None or value == "":
+                    ai_removals.append(key)
+                    continue
+                try:
+                    ai_updates[key] = coerce_ai_value(key, value)
+                except ValueError as exc:
+                    return _json({"error": str(exc)}, 400)
+
+        auto_check: bool | None = None
+        if isinstance(data.get("updates"), dict) and "auto_check" in data["updates"]:
+            auto_check = bool(data["updates"]["auto_check"])
+
+        # Validation passed; apply changes.
+        if reset_prompt:
+            runtime.set("prompt.system_prompt", "")
+            log.info("Control room reset the default prompt to the built-in persona")
+        elif prompt_text is not None:
+            runtime.set("prompt.system_prompt", prompt_text)
+            log.info(
+                "Control room %s the default prompt",
+                "updated" if prompt_text else "cleared",
+            )
+
+        if reset_ai:
+            for key, (attr, _kind, _low, _high) in AI_FIELDS.items():
+                setattr(settings, attr, defaults.get(key, getattr(settings, attr, None)))
+            runtime.set("ai", {})
+            log.info("Control room restored AI settings to environment defaults")
+        elif ai_updates or ai_removals:
+            overrides = dict(runtime.get("ai", {}) or {})
+            for key in ai_removals:
+                overrides.pop(key, None)
+                attr = AI_FIELDS[key][0]
+                setattr(settings, attr, defaults.get(key, getattr(settings, attr, None)))
+            for key, value in ai_updates.items():
+                overrides[key] = value
+                setattr(settings, AI_FIELDS[key][0], value)
+            runtime.set("ai", overrides)
+            log.info("Control room updated AI settings: %s", ", ".join(sorted(set(ai_updates) | set(ai_removals))))
+
+        if auto_check is not None:
+            updater = getattr(self.bot, "updater", None)
+            if updater is not None:
+                updater.set_auto_check(auto_check)
+
+        return _json({"ok": True, "settings": self._settings_payload()})
+
+    async def _updates_check(self, request: web.Request) -> web.Response:
+        updater = getattr(self.bot, "updater", None)
+        if updater is None:
+            return _json({"error": "The updater is not available."}, 503)
+        status = await updater.check(force=True)
+        return _json(status)
+
+    async def _updates_apply(self, request: web.Request) -> web.Response:
+        updater = getattr(self.bot, "updater", None)
+        if updater is None:
+            return _json({"error": "The updater is not available."}, 503)
+        if updater.status().get("busy"):
+            return _json({"error": "An update is already in progress."}, 409)
+        status = await updater.check(force=True)
+        if not status.get("available"):
+            return _json({"error": status.get("last_error") or "Jarvis is already up to date."}, 400)
+        if updater.status().get("busy"):
+            return _json({"error": "An update is already in progress."}, 409)
+        log.info("Control room requested update to Jarvis v%s", status["latest"])
+        asyncio.create_task(updater.apply_and_restart())
+        return _json(
+            {
+                "ok": True,
+                "message": f"Updating to Jarvis v{status['latest']}. The bot will restart when the download finishes.",
+                "latest": status["latest"],
+            }
+        )
+
+    async def _updates_skip(self, request: web.Request) -> web.Response:
+        updater = getattr(self.bot, "updater", None)
+        if updater is None:
+            return _json({"error": "The updater is not available."}, 503)
+        status = await updater.skip()
+        return _json(status)
 
     async def _update_guild(self, request: web.Request) -> web.Response:
         guild_id = _safe_int(request.match_info.get("guild_id"), 0)
@@ -506,5 +788,5 @@ class WebPanel:
                     return _json({"error": "The game channel must be a category."}, 400)
             db.set_config(guild_id, "game_category_id", category_id)
 
-        log.info("Web panel updated settings for guild %s", guild_id)
+        log.info("Control room updated settings for guild %s", guild_id)
         return _json({"ok": True, "guild": self._guild_row(guild)})

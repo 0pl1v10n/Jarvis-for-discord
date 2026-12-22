@@ -1,4 +1,4 @@
-"""Allow ``python -m jarvis`` from the ``v2`` directory."""
+"""Allow starting Jarvis with ``python -m jarvis``."""
 
 from __future__ import annotations
 

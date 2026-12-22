@@ -12,6 +12,9 @@ venv/
 *.log
 jarvis_usage.json
 jarvis_usage.json.tmp
+jarvis_runtime.json
+jarvis_runtime.json.tmp
+*.zip
 token.txt
 serverID.txt
 .DS_Store

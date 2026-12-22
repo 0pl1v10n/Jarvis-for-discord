@@ -1,9 +1,10 @@
-"""Configuration for Jarvis v3.
+"""Configuration for Jarvis 3.5.
 
 Everything is environment-driven.  The loader is deliberately forgiving: it
-looks for ``.env`` files in the project root, in ``v3`` and (for convenience
-when upgrading) in the old ``v1/ai/gemini`` location.  Real environment
-variables always win because ``load_dotenv`` is called with ``override=False``.
+looks for ``.env`` files in the project root, in ``Jarvis 3.5``, and (for
+convenience when upgrading) in the old ``v3`` and ``v1/ai/gemini`` locations.  Real
+environment variables always win because ``load_dotenv`` is called with
+``override=False``.
 """
 
 from __future__ import annotations
@@ -20,12 +21,13 @@ from dotenv import load_dotenv
 # ---------------------------------------------------------------------------
 
 PACKAGE_DIR = Path(__file__).resolve().parent
-BASE_DIR = PACKAGE_DIR.parent  # .../v3
+BASE_DIR = PACKAGE_DIR.parent  # .../Jarvis 3.5
 ROOT_DIR = BASE_DIR.parent  # .../Jarvis
 
 for candidate in (
     BASE_DIR / ".env",
     ROOT_DIR / ".env",
+    ROOT_DIR / "v3" / ".env",
     ROOT_DIR / "v1" / "ai" / "gemini" / ".env",
 ):
     if candidate.exists():
@@ -343,12 +345,19 @@ class Settings:
     data_flush_seconds: float
     log_level: str
     usage_path: Path
+    state_path: Path
 
-    # Web control panel
+    # Control room web panel
     web_enabled: bool
     web_host: str
     web_port: int
     web_token: str
+
+    # Self-updater
+    update_check: bool
+    update_interval_hours: float
+    update_repo: str
+    update_branch: str
 
     # AI behaviour
     providers: list[ProviderConfig]
@@ -428,6 +437,13 @@ def load_settings() -> Settings:
         web_host=_env("JARVIS_WEB_HOST", default="127.0.0.1"),
         web_port=_int(_env("JARVIS_WEB_PORT"), 8787),
         web_token=_env("JARVIS_WEB_TOKEN"),
+        state_path=Path(
+            _env("JARVIS_STATE_PATH", default=str(BASE_DIR / "jarvis_runtime.json"))
+        ).expanduser(),
+        update_check=_bool(_env("JARVIS_UPDATE_CHECK", default="true"), True),
+        update_interval_hours=float(_env("JARVIS_UPDATE_INTERVAL_HOURS", default="6") or 6),
+        update_repo=_env("JARVIS_UPDATE_REPO", default="0pl1v10n/Jarvis-for-discord"),
+        update_branch=_env("JARVIS_UPDATE_BRANCH", default="main"),
         providers=providers,
         model_chain=chain,
         ai_temperature=float(_env("AI_TEMPERATURE", default="0.7") or 0.7),
@@ -455,7 +471,7 @@ def require_runtime_settings(settings: Settings) -> None:
     """Raise a helpful error when the minimum configuration is missing."""
     if not settings.token:
         raise RuntimeError(
-            "No Discord token found. Put DISCORD_TOKEN=... in v3/.env, or create v3/token.txt."
+            "No Discord token found. Put DISCORD_TOKEN=... in the Jarvis 3.5 folder's .env, or create token.txt beside run.py."
         )
     if not settings.enabled_providers:
         raise RuntimeError(
