@@ -29,16 +29,36 @@ class ConversationMemory:
         self._last_activity: dict[tuple[int, int, int], float] = {}
 
     # -- conversation ------------------------------------------------------
-    def history(self, guild_id: int | None, channel_id: int, user_id: int) -> list[Turn]:
+    def history(
+        self,
+        guild_id: int | None,
+        channel_id: int,
+        user_id: int,
+        *,
+        seconds: float | None = None,
+    ) -> list[Turn]:
         key = (guild_id or 0, channel_id, user_id)
         turns = self._turns.get(key)
         if not turns:
             return []
-        cutoff = time.monotonic() - 3600
+        window = float(seconds) if seconds else self._session_seconds()
+        cutoff = time.monotonic() - max(30.0, window)
         fresh = [t for t in turns if t.at >= cutoff]
         if len(fresh) != len(turns):
             self._turns[key] = deque(fresh)
         return list(fresh)
+
+    def _session_seconds(self) -> float:
+        try:
+            value = float(self.settings.session_seconds or 0)
+        except (TypeError, ValueError):
+            value = 0
+        return max(30.0, value or 240.0)
+
+    def _channel_seconds(self) -> float:
+        # Keep a little more channel context than the per-user session so the
+        # bot can see who was talking before it was addressed.
+        return max(300.0, self._session_seconds() * 2)
 
     def add_user(self, guild_id: int | None, channel_id: int, user_id: int, content: str) -> None:
         self._append(self._turns[(guild_id or 0, channel_id, user_id)], "user", content)
@@ -74,14 +94,26 @@ class ConversationMemory:
         self._append(self._channels[(guild_id or 0, channel_id)], "context", f"{author}: {text}", limit=40)
 
     def recent_channel(
-        self, guild_id: int | None, channel_id: int, limit: int = 8, max_chars: int = 2400
+        self,
+        guild_id: int | None,
+        channel_id: int,
+        limit: int = 8,
+        max_chars: int = 2400,
+        *,
+        seconds: float | None = None,
     ) -> list[str]:
-        turns = self._channels.get((guild_id or 0, channel_id))
+        key = (guild_id or 0, channel_id)
+        turns = self._channels.get(key)
         if not turns:
             return []
+        window = float(seconds) * 2 if seconds else self._channel_seconds()
+        cutoff = time.monotonic() - max(300.0, window)
+        fresh = [t for t in turns if t.at >= cutoff]
+        if len(fresh) != len(turns):
+            self._channels[key] = deque(fresh)
         result: list[str] = []
         used = 0
-        for turn in reversed(turns):
+        for turn in reversed(fresh):
             if len(result) >= limit or used + len(turn.content) > max_chars:
                 break
             result.append(turn.content)
@@ -98,9 +130,5 @@ class ConversationMemory:
         max_messages = limit or self.settings.ai_history_messages
         while len(bucket) > max_messages:
             bucket.popleft()
-        total = 0
-        for turn in reversed(bucket):
-            total += len(turn.content)
-            if total > self.settings.ai_history_chars:
-                bucket.popleft()
-                break
+        while bucket and sum(len(turn.content) for turn in bucket) > self.settings.ai_history_chars:
+            bucket.popleft()

@@ -128,6 +128,14 @@ async def setup_commands(bot) -> None:
         except Exception:
             log.exception("Slash /ask failed")
             answer = None
+        if answer == "":
+            # A tool already posted its own message; acknowledge the interaction
+            # privately so Discord does not leave it stuck on "thinking".
+            try:
+                await interaction.followup.send("Done, sir.", ephemeral=True)
+            except discord.HTTPException:
+                pass
+            return
         if not answer:
             answer = "I couldn't answer that, sir. Every configured model may be unavailable."
         for index, chunk in enumerate(split_message(answer)):

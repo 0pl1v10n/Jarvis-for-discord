@@ -167,6 +167,7 @@ async def manage_channel(ctx, args):
             created = await ctx.guild.create_text_channel(news=True, reason=reason, **kwargs)
         else:
             created = await ctx.guild.create_text_channel(reason=reason, **kwargs)
+        await ctx.say(f"📁 Created {created.mention}.")
         return sent(f"Created {created.mention}.")
 
     channel, error = channel_or_error(ctx, args.get("channel"))
@@ -176,6 +177,7 @@ async def manage_channel(ctx, args):
     if operation == "delete":
         name = channel.name
         await channel.delete(reason=audit_reason(ctx, args.get("reason") or "Channel deleted"))
+        await ctx.say(f"🗑️ Deleted **#{name}**.")
         return sent(f"Deleted **#{name}**.")
 
     if operation == "rename":
@@ -446,12 +448,14 @@ async def manage_thread(ctx, args):
     if operation == "delete":
         name = thread.name
         await thread.delete(reason=audit_reason(ctx, "Thread deleted"))
+        await ctx.say(f"🗑️ Deleted thread **{name}**.")
         return sent(f"Deleted thread **{name}**.")
     if operation == "rename":
         name = str(args.get("name") or "").strip()[:100]
         if not name:
             return fail("Tell me the new thread name, sir.")
         await thread.edit(name=name, reason=audit_reason(ctx, "Thread renamed"))
+        await ctx.say(f"✏️ Renamed thread to **{name}**.")
         return sent("Thread renamed.")
     if operation == "lock":
         await thread.edit(locked=True, reason=audit_reason(ctx, "Thread locked"))

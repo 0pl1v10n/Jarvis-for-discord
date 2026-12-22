@@ -115,19 +115,3 @@ def risk_label(risk: Risk) -> str:
         Risk.HIGH: "🟠 High",
         Risk.CRITICAL: "🔴 Critical",
     }.get(risk, str(risk))
-
-
-def approval_roles(settings, permission) -> tuple[int, int]:
-    """Return (role_id_to_ping, admin_role_id) based on the permission."""
-    names = _perm_names(permission)
-    admin_perms = {
-        "administrator",
-        "manage_guild",
-        "ban_members",
-        "manage_roles",
-        "manage_channels",
-        "manage_webhooks",
-    }
-    if any(name in admin_perms for name in names):
-        return settings.admin_role_id, settings.admin_role_id
-    return settings.mod_role_id, settings.admin_role_id

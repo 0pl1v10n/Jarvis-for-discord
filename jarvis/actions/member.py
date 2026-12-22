@@ -26,6 +26,7 @@ from .helpers import (
     int_between,
     member_embed,
     member_or_error,
+    member_summary,
     ok,
     role_hierarchy_error,
     role_or_error,
@@ -34,31 +35,31 @@ from .helpers import (
 
 ACTIONS = {
     "info": action(Risk.SAFE, description="Show member details"),
-    "warn": action(Risk.LOW, permission="moderate_members", confirm=False),
+    "warn": action(Risk.LOW, permission="moderate_members", bot_permission="moderate_members", confirm=False),
     "warnings": action(Risk.SAFE, confirm=False),
-    "clear_warnings": action(Risk.MEDIUM, permission="moderate_members", confirm=False),
-    "remove_warning": action(Risk.MEDIUM, permission="moderate_members", confirm=False),
-    "timeout": action(Risk.HIGH, permission="moderate_members", confirm=True),
-    "remove_timeout": action(Risk.LOW, permission="moderate_members", confirm=False),
-    "kick": action(Risk.HIGH, permission="kick_members", confirm=True),
-    "ban": action(Risk.HIGH, permission="ban_members", confirm=True),
-    "softban": action(Risk.HIGH, permission="ban_members", confirm=True),
-    "tempban": action(Risk.HIGH, permission="ban_members", confirm=True),
-    "unban": action(Risk.MEDIUM, permission="ban_members", confirm=False),
-    "set_nickname": action(Risk.MEDIUM, permission="manage_nicknames", confirm=False),
-    "reset_nickname": action(Risk.MEDIUM, permission="manage_nicknames", confirm=False),
-    "add_role": action(Risk.MEDIUM, permission="manage_roles", confirm=False),
-    "remove_role": action(Risk.MEDIUM, permission="manage_roles", confirm=False),
+    "clear_warnings": action(Risk.MEDIUM, permission="moderate_members", bot_permission="moderate_members", confirm=False),
+    "remove_warning": action(Risk.MEDIUM, permission="moderate_members", bot_permission="moderate_members", confirm=False),
+    "timeout": action(Risk.HIGH, permission="moderate_members", bot_permission="moderate_members", confirm=True),
+    "remove_timeout": action(Risk.LOW, permission="moderate_members", bot_permission="moderate_members", confirm=False),
+    "kick": action(Risk.HIGH, permission="kick_members", bot_permission="kick_members", confirm=True),
+    "ban": action(Risk.HIGH, permission="ban_members", bot_permission="ban_members", confirm=True),
+    "softban": action(Risk.HIGH, permission="ban_members", bot_permission="ban_members", confirm=True),
+    "tempban": action(Risk.HIGH, permission="ban_members", bot_permission="ban_members", confirm=True),
+    "unban": action(Risk.MEDIUM, permission="ban_members", bot_permission="ban_members", confirm=False),
+    "set_nickname": action(Risk.MEDIUM, permission="manage_nicknames", bot_permission="manage_nicknames", confirm=True),
+    "reset_nickname": action(Risk.MEDIUM, permission="manage_nicknames", bot_permission="manage_nicknames", confirm=True),
+    "add_role": action(Risk.MEDIUM, permission="manage_roles", bot_permission="manage_roles", confirm=True),
+    "remove_role": action(Risk.MEDIUM, permission="manage_roles", bot_permission="manage_roles", confirm=True),
     "dm": action(Risk.MEDIUM, permission="manage_messages", confirm=False),
     "note": action(Risk.LOW, permission="moderate_members", confirm=False),
     "notes": action(Risk.SAFE, confirm=False),
     "clear_notes": action(Risk.MEDIUM, permission="moderate_members", confirm=False),
-    "voice_mute": action(Risk.MEDIUM, permission="mute_members", confirm=False),
-    "voice_unmute": action(Risk.MEDIUM, permission="mute_members", confirm=False),
-    "voice_deafen": action(Risk.MEDIUM, permission="deafen_members", confirm=False),
-    "voice_undeafen": action(Risk.MEDIUM, permission="deafen_members", confirm=False),
-    "move_voice": action(Risk.MEDIUM, permission="move_members", confirm=False),
-    "disconnect_voice": action(Risk.MEDIUM, permission="move_members", confirm=False),
+    "voice_mute": action(Risk.MEDIUM, permission="mute_members", bot_permission="mute_members", confirm=False),
+    "voice_unmute": action(Risk.MEDIUM, permission="mute_members", bot_permission="mute_members", confirm=False),
+    "voice_deafen": action(Risk.MEDIUM, permission="deafen_members", bot_permission="deafen_members", confirm=False),
+    "voice_undeafen": action(Risk.MEDIUM, permission="deafen_members", bot_permission="deafen_members", confirm=False),
+    "move_voice": action(Risk.MEDIUM, permission="move_members", bot_permission="move_members", confirm=False),
+    "disconnect_voice": action(Risk.MEDIUM, permission="move_members", bot_permission="move_members", confirm=False),
 }
 
 SCHEMA = {
@@ -87,6 +88,10 @@ SCHEMA = {
         "warning_id": {"type": "integer", "description": "Warning ID to remove"},
         "channel": {"type": "string", "description": "Voice channel name for move_voice"},
         "silent": {"type": "boolean", "description": "Suppress the confirmation message"},
+        "display": {
+            "type": "boolean",
+            "description": "Send the visual profile card. Only when the user explicitly asks to see it.",
+        },
     },
     "required": ["action", "user"],
 }
@@ -115,12 +120,14 @@ async def manage_member(ctx, args):
         return error
 
     if raw_action == "info":
-        embed = member_embed(target)
-        await ctx.say(embed=embed)
-        warnings = ctx.db.warning_count(ctx.guild_id, target.id)
-        if warnings:
-            await ctx.say(f"⚠️ {target.mention} has **{warnings}** warning(s).")
-        return sent(f"Showed information for {target.display_name}.")
+        if boolean(args.get("display")):
+            embed = member_embed(target)
+            await ctx.say(embed=embed)
+            warnings = ctx.db.warning_count(ctx.guild_id, target.id)
+            if warnings:
+                await ctx.say(f"⚠️ {target.mention} has **{warnings}** warning(s).")
+            return sent(f"Showed information for {target.display_name}.")
+        return ok(member_summary(target))
 
     if raw_action == "warn":
         reason = args.get("reason") or "No reason provided."
@@ -238,12 +245,16 @@ async def manage_member(ctx, args):
             nickname = str(args.get("nickname") or "").strip()[:32]
             if not nickname:
                 return fail("Tell me the new nickname, sir.")
+            if target.nick == nickname:
+                return ok(f"{target.display_name} already has the nickname **{nickname}**.")
+        elif target.nick is None:
+            return ok(f"{target.display_name} already has no nickname.")
         await target.edit(nick=nickname, reason=audit_reason(ctx, "Nickname change"))
         if nickname:
             await ctx.say(f"✏️ {target.mention}'s nickname is now **{nickname}**.")
         else:
             await ctx.say(f"✏️ Reset {target.mention}'s nickname.")
-        return sent("Nickname updated.")
+        return sent(f"Updated nickname for {target.display_name}.")
 
     if raw_action in {"add_role", "remove_role"}:
         role, error = role_or_error(ctx, args.get("role"))
@@ -253,12 +264,16 @@ async def manage_member(ctx, args):
         if role_problem:
             return role_problem
         if raw_action == "add_role":
+            if role in target.roles:
+                return ok(f"{target.display_name} already has **{role.name}**.")
             await target.add_roles(role, reason=audit_reason(ctx, "Role added"))
             await ctx.say(f"✅ Gave **{role.name}** to {target.mention}.")
         else:
+            if role not in target.roles:
+                return ok(f"{target.display_name} doesn't have **{role.name}**.")
             await target.remove_roles(role, reason=audit_reason(ctx, "Role removed"))
             await ctx.say(f"➖ Removed **{role.name}** from {target.mention}.")
-        return sent(f"{raw_action.replace('_', ' ').title()} complete.")
+        return sent(f"{raw_action.replace('_', ' ').title()} complete for {target.display_name}.")
 
     if raw_action == "dm":
         text = str(args.get("message") or "").strip()
@@ -301,16 +316,20 @@ async def manage_member(ctx, args):
             return fail(f"{target.display_name} isn't in a voice channel, sir.")
         if raw_action == "voice_mute":
             await target.edit(mute=True, reason=audit_reason(ctx, "Voice mute"))
-            return sent(f"🔇 Server-muted {target.display_name}.")
+            await ctx.say(f"🔇 Server-muted {target.mention}.")
+            return sent(f"Server-muted {target.display_name}.")
         if raw_action == "voice_unmute":
             await target.edit(mute=False, reason=audit_reason(ctx, "Voice unmute"))
-            return sent(f"🔊 Server-unmuted {target.display_name}.")
+            await ctx.say(f"🔊 Server-unmuted {target.mention}.")
+            return sent(f"Server-unmuted {target.display_name}.")
         if raw_action == "voice_deafen":
             await target.edit(deafen=True, reason=audit_reason(ctx, "Voice deafen"))
-            return sent(f"🔕 Server-deafened {target.display_name}.")
+            await ctx.say(f"🔕 Server-deafened {target.mention}.")
+            return sent(f"Server-deafened {target.display_name}.")
         if raw_action == "voice_undeafen":
             await target.edit(deafen=False, reason=audit_reason(ctx, "Voice undeafen"))
-            return sent(f"🔔 Server-undeafened {target.display_name}.")
+            await ctx.say(f"🔔 Server-undeafened {target.mention}.")
+            return sent(f"Server-undeafened {target.display_name}.")
         if raw_action == "move_voice":
             channel, error = channel_or_error(ctx, args.get("channel"))
             if error:
@@ -318,8 +337,10 @@ async def manage_member(ctx, args):
             if not isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
                 return fail("That isn't a voice channel, sir.")
             await target.move_to(channel, reason=audit_reason(ctx, "Voice move"))
+            await ctx.say(f"➡️ Moved {target.mention} to {channel.mention}.")
             return sent(f"Moved {target.display_name} to {channel.name}.")
         await target.move_to(None, reason=audit_reason(ctx, "Voice disconnect"))
+        await ctx.say(f"⏏️ Disconnected {target.mention} from voice.")
         return sent(f"Disconnected {target.display_name} from voice.")
 
     return fail(f"I don't know how to do `{raw_action}` for a member, sir.")

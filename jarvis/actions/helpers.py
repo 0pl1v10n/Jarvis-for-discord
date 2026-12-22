@@ -14,6 +14,8 @@ from ..util import (
     field_value,
     format_dt,
     format_number,
+    match_candidates,
+    member_names,
     parse_channel_link,
     parse_message_link,
     resolve_channel,
@@ -30,16 +32,23 @@ from ..util import (
 # ---------------------------------------------------------------------------
 
 
-def ok(summary: str, *, visible: bool = True) -> ToolResult:
+def ok(summary: str, *, visible: bool = False) -> ToolResult:
+    """Return data for the model without posting anything to Discord."""
     return ToolResult.success(summary, visible=visible)
 
 
-def fail(summary: str) -> ToolResult:
-    return ToolResult.error(summary)
+def fail(summary: str, *, terminal: bool = False) -> ToolResult:
+    return ToolResult.error(summary, terminal=terminal)
+
+
+def deny(summary: str) -> ToolResult:
+    """A final refusal: relay it verbatim and do not try another target."""
+    return ToolResult.denied(summary)
 
 
 def sent(summary: str) -> ToolResult:
-    return ToolResult.success(summary, visible=True)
+    """A tool that already posted its own message to Discord."""
+    return ToolResult.success(summary, visible=True, sent=True)
 
 
 # ---------------------------------------------------------------------------
@@ -48,9 +57,25 @@ def sent(summary: str) -> ToolResult:
 
 
 async def member_or_error(ctx, value: Any, *, label: str = "user"):
+    text = str(value or "").strip()
+    if not text:
+        return None, fail("Tell me which member you mean, sir.")
     member = await resolve_member_async(ctx.guild, value)
     if member is None:
-        return None, fail(f"I couldn't find a member matching “{value}”, sir.")
+        hint = ""
+        if ctx.guild is not None:
+            candidates = match_candidates(
+                value, list(ctx.guild.members), member_names, limit=4
+            )
+            if candidates:
+                names = ", ".join(
+                    f"**{getattr(c, 'display_name', c)}** (`{getattr(c, 'name', c)}`)"
+                    for c in candidates
+                )
+                hint = f" Did you mean {names}?"
+        return None, fail(
+            f"I couldn't find a single member matching “{value}”, sir.{hint}"
+        )
     return member, None
 
 
@@ -134,16 +159,33 @@ async def message_or_error(ctx, value: Any, *, default_last: bool = True):
 # ---------------------------------------------------------------------------
 
 
+def _role_label(role) -> str:
+    if role is None:
+        return "no role"
+    mention = getattr(role, "mention", None) or f"@{getattr(role, 'name', role)}"
+    position = getattr(role, "position", "?")
+    return f"{mention} (position {position})"
+
+
 def hierarchy_error(ctx, target: discord.Member) -> ToolResult | None:
     guild = ctx.guild
     if guild is None:
-        return fail("That only works inside a server, sir.")
+        return fail("That only works inside a server, sir.", terminal=True)
+    name = getattr(target, "display_name", str(target))
     if target.id == guild.owner_id:
-        return fail("I can't act on the server owner, sir.")
-    if guild.me and target.id == guild.me.id:
-        return fail("I can't act on myself, sir.")
-    if target.top_role >= guild.me.top_role:
-        return fail("That user outranks me, sir.")
+        return deny(
+            f"I can't act on {name} — they own the server, so their permissions "
+            "outrank every role I could ever have."
+        )
+    me = getattr(guild, "me", None)
+    if me and target.id == me.id:
+        return deny("I can't act on myself, sir.")
+    if me and target.top_role >= me.top_role:
+        return deny(
+            f"I can't act on {name} — their top role {_role_label(target.top_role)} "
+            f"is at or above mine, {_role_label(me.top_role)}. Move my role above "
+            f"{target.top_role.mention} (Server Settings → Roles) and try again."
+        )
     if (
         ctx.member
         and ctx.author_id != guild.owner_id
@@ -151,40 +193,71 @@ def hierarchy_error(ctx, target: discord.Member) -> ToolResult | None:
         and target.top_role >= ctx.member.top_role
         and not ctx.is_admin
     ):
-        return fail("That user outranks you, sir.")
+        return deny(
+            f"I can't act on {name} — their top role {_role_label(target.top_role)} "
+            f"is at or above yours, {_role_label(ctx.member.top_role)}. "
+            "Ask an administrator to do it."
+        )
     return None
 
 
 def role_hierarchy_error(ctx, role: discord.Role) -> ToolResult | None:
     if role.is_default() or role.managed:
-        return fail("I can't modify that role, sir.")
-    if role >= ctx.guild.me.top_role:
-        return fail("That role is above mine, sir.")
+        return deny(
+            f"I can't modify {_role_label(role)} — it is the default role or managed "
+            "by an integration."
+        )
+    me = getattr(ctx.guild, "me", None)
+    if me and role >= me.top_role:
+        return deny(
+            f"I can't modify {_role_label(role)} — it is at or above my top role, "
+            f"{_role_label(me.top_role)}. Move my role above it and try again."
+        )
     if (
         ctx.member
         and ctx.author_id != ctx.guild.owner_id
         and role >= ctx.member.top_role
         and not ctx.is_admin
     ):
-        return fail("That role is above your own, sir.")
+        return deny(
+            f"I can't modify {_role_label(role)} — it is at or above your top role, "
+            f"{_role_label(ctx.member.top_role)}. Ask an administrator."
+        )
     return None
 
 
 def bot_permissions_error(channel, **needed) -> ToolResult | None:
-    me = channel.guild.me if hasattr(channel, "guild") else None
+    guild = getattr(channel, "guild", None)
+    me = getattr(guild, "me", None)
     if me is None:
         return None
     perms = channel.permissions_for(me)
     missing = [name for name, value in needed.items() if value and not getattr(perms, name, False)]
     if missing:
         names = ", ".join(name.replace("_", " ") for name in missing)
-        return fail(f"I'm missing the **{names}** permission there, sir.")
+        return deny(
+            f"I'm missing the **{names}** permission in {getattr(channel, 'mention', 'that channel')}. "
+            "Grant it to my role and try again."
+        )
     return None
 
 
 # ---------------------------------------------------------------------------
 # Embed builders
 # ---------------------------------------------------------------------------
+
+
+def member_summary(member: discord.Member) -> str:
+    """Plain-text member details for the model, without posting an embed."""
+    roles = ", ".join(role.name for role in member.roles if not role.is_default()) or "none"
+    timeout = format_dt(member.timed_out_until) if member.timed_out_until else "no"
+    return (
+        f"{member.display_name} (username {member}) — id {member.id}; "
+        f"nickname {member.nick or 'none'}; top role {member.top_role.name}; "
+        f"joined {format_dt(member.joined_at)}; account created {format_dt(member.created_at)}; "
+        f"roles: {truncate(roles, 700)}; status {str(member.status).title()}; "
+        f"bot: {'yes' if member.bot else 'no'}; timed out: {timeout}."
+    )
 
 
 def member_embed(member: discord.Member) -> discord.Embed:
@@ -355,6 +428,7 @@ def message_link(guild: discord.Guild, channel, message) -> str:
 __all__ = [
     "ok",
     "fail",
+    "deny",
     "sent",
     "member_or_error",
     "role_or_error",
@@ -364,6 +438,7 @@ __all__ = [
     "hierarchy_error",
     "role_hierarchy_error",
     "bot_permissions_error",
+    "member_summary",
     "member_embed",
     "server_embed",
     "role_embed",

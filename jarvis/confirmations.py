@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import discord
 
-from .permissions import approval_roles, approver_qualifies, risk_label
+from .permissions import approver_qualifies, risk_label
 from .ai.tools import Risk
 
 YES = {
@@ -184,10 +184,10 @@ class _ApprovalView(discord.ui.View):
 class ConfirmationManager:
     def __init__(self, settings):
         self.settings = settings
-        self._pending: dict[int, PendingConfirmation] = {}
+        self._pending: dict[tuple[int, int], PendingConfirmation] = {}
 
-    def has_pending(self, user_id: int) -> bool:
-        pending = self._pending.get(user_id)
+    def has_pending(self, user_id: int, guild_id: int = 0) -> bool:
+        pending = self._pending.get((guild_id, user_id))
         return pending is not None and not pending.future.done()
 
     async def confirm(
@@ -200,7 +200,8 @@ class ConfirmationManager:
         risk: Risk = Risk.HIGH,
     ) -> bool:
         user_id = ctx.author_id
-        old = self._pending.get(user_id)
+        key = (ctx.guild_id, user_id)
+        old = self._pending.get(key)
         if old and not old.future.done():
             old.future.set_result(False)
 
@@ -215,7 +216,7 @@ class ConfirmationManager:
             description=description,
             view=view,
         )
-        self._pending[user_id] = pending
+        self._pending[key] = pending
 
         embed = discord.Embed(
             title=title,
@@ -229,7 +230,7 @@ class ConfirmationManager:
         try:
             pending.message = await ctx.channel.send(embed=embed, view=view)
         except discord.HTTPException:
-            self._pending.pop(user_id, None)
+            self._pending.pop(key, None)
             view.stop()
             return False
 
@@ -239,7 +240,7 @@ class ConfirmationManager:
         except asyncio.TimeoutError:
             approved = False
         finally:
-            self._pending.pop(user_id, None)
+            self._pending.pop(key, None)
             view.stop()
 
         await self._finalize(pending, approved, timed_out=not future.done())
@@ -261,7 +262,9 @@ class ConfirmationManager:
             pass
 
     async def handle_message(self, message) -> bool:
-        pending = self._pending.get(message.author.id)
+        guild_id = message.guild.id if getattr(message, "guild", None) else 0
+        key = (guild_id, message.author.id)
+        pending = self._pending.get(key)
         if pending is None or pending.future.done():
             return False
         if message.channel.id != pending.channel_id:
@@ -287,6 +290,61 @@ class ApprovalManager:
     def has_pending(self, channel_id: int) -> bool:
         return any(not p.future.done() for p in self._pending.get(channel_id, []))
 
+    def _approval_channel(self, ctx):
+        guild = ctx.guild
+        if guild is None:
+            return None
+        try:
+            configured = int(ctx.db.get_config(guild.id, "approval_channel_id", 0) or 0)
+        except Exception:
+            configured = 0
+        channel = guild.get_channel(configured) if configured else None
+        if channel is not None:
+            return channel
+        if self.settings.approval_channel_id:
+            channel = self.bot.get_channel(int(self.settings.approval_channel_id))
+            if (
+                channel is not None
+                and getattr(channel, "guild", None) is not None
+                and channel.guild.id == guild.id
+            ):
+                return channel
+        return None
+
+    def _approval_role_id(self, guild, permission) -> int:
+        if guild is None:
+            return 0
+        names = (
+            (permission,)
+            if isinstance(permission, str)
+            else tuple(permission or ())
+        )
+        admin_perms = {
+            "administrator",
+            "manage_guild",
+            "ban_members",
+            "manage_roles",
+            "manage_channels",
+            "manage_webhooks",
+        }
+        try:
+            admin_id = int(
+                self.bot.db.get_config(
+                    guild.id, "admin_role_id", self.settings.admin_role_id
+                )
+                or 0
+            )
+            mod_id = int(
+                self.bot.db.get_config(
+                    guild.id, "mod_role_id", self.settings.mod_role_id
+                )
+                or 0
+            )
+        except Exception:
+            admin_id, mod_id = self.settings.admin_role_id, self.settings.mod_role_id
+        role_id = admin_id if any(name in admin_perms for name in names) else mod_id
+        return role_id if guild.get_role(int(role_id or 0)) is not None else 0
+
     async def request(
         self,
         ctx,
@@ -298,11 +356,7 @@ class ApprovalManager:
         timeout: float = 300.0,
     ) -> tuple[bool, discord.Member | None]:
         guild = ctx.guild
-        destination = ctx.channel
-        if self.settings.approval_channel_id:
-            configured = self.bot.get_channel(self.settings.approval_channel_id)
-            if configured is not None:
-                destination = configured
+        destination = self._approval_channel(ctx) or ctx.channel
 
         loop = asyncio.get_running_loop()
         future: asyncio.Future = loop.create_future()
@@ -332,7 +386,7 @@ class ApprovalManager:
 
         ping = None
         allowed = discord.AllowedMentions.none()
-        role_id, _ = approval_roles(self.settings, permission)
+        role_id = self._approval_role_id(guild, permission)
         if role_id:
             role = guild.get_role(role_id) if guild else None
             if role is not None:

@@ -40,6 +40,20 @@ class ActionRunner:
             return ToolResult.error("That action only works inside a server, sir.")
 
         meta = spec.meta_for(action)
+
+        # Capability questions ("can you add roles?") are questions, not
+        # instructions.  Do not mutate anything until the user names a target.
+        if getattr(ctx, "answers_only", False) and meta.risk >= Risk.MEDIUM:
+            return ToolResult.denied(
+                "Yes — I can do that. Tell me exactly which member, role, or channel "
+                "you want changed, and I'll carry it out."
+            )
+
+        # Catch missing bot permissions before a confirmation prompt is shown.
+        missing = self._missing_bot_permissions(ctx, meta)
+        if missing:
+            return ToolResult.denied(missing)
+
         decision = authorize(ctx, meta)
         approver = None
 
@@ -54,9 +68,11 @@ class ActionRunner:
                     risk=meta.risk,
                 )
                 if not approved:
-                    return ToolResult.error("That request was not approved, sir.")
+                    return ToolResult.denied("That request was not approved, sir.")
             else:
-                return ToolResult.error(decision.reason)
+                return ToolResult.denied(
+                    self._denial_with_remedy(ctx, meta, decision.reason)
+                )
 
         if meta.confirm:
             description = self._describe(spec, action, args, ctx)
@@ -67,7 +83,7 @@ class ActionRunner:
                 risk=meta.risk,
             )
             if not approved:
-                return ToolResult.error("Cancelled, sir.")
+                return ToolResult.denied("Cancelled, sir.")
 
         try:
             result = await asyncio.wait_for(
@@ -76,8 +92,12 @@ class ActionRunner:
             )
         except asyncio.TimeoutError:
             result = ToolResult.error("That took too long and was cancelled, sir.")
-        except discord.Forbidden:
-            result = ToolResult.error("Discord refused the action — I'm missing a permission, sir.")
+        except discord.Forbidden as exc:
+            result = ToolResult.denied(
+                "Discord refused the action because I'm missing a permission "
+                f"(error {getattr(exc, 'code', '50013')}). Grant me the needed "
+                "permission and try again."
+            )
         except discord.HTTPException as exc:
             result = ToolResult.error(f"Discord rejected that action, sir: {truncate(exc, 200)}")
         except (ValueError, KeyError, TypeError) as exc:
@@ -104,6 +124,38 @@ class ActionRunner:
             risk=meta.risk,
         )
         return result
+
+    def _perm_names(self, permission) -> tuple[str, ...]:
+        if not permission:
+            return ()
+        if isinstance(permission, str):
+            return (permission,)
+        return tuple(permission)
+
+    def _missing_bot_permissions(self, ctx, meta: ActionMeta) -> str | None:
+        if ctx.guild is None or not meta.bot_permission:
+            return None
+        me = getattr(ctx.guild, "me", None)
+        if me is None:
+            return None
+        perms = me.guild_permissions
+        if perms.administrator:
+            return None
+        names = self._perm_names(meta.bot_permission)
+        missing = [name for name in names if not getattr(perms, name, False)]
+        if not missing:
+            return None
+        labels = ", ".join(f"**{name.replace('_', ' ')}**" for name in missing)
+        return (
+            f"I can't do that — I'm missing the {labels} permission in this server. "
+            "Grant it to my role and try again."
+        )
+
+    def _denial_with_remedy(self, ctx, meta: ActionMeta, reason: str) -> str:
+        text = str(reason or "").strip()
+        if meta.permission and "permission" in text.lower() and "grant" not in text.lower():
+            text += " An administrator can grant it in Server Settings → Roles."
+        return text
 
     def _describe(self, spec: ToolSpec, action: str | None, args: dict[str, Any], ctx) -> str:
         bits: list[str] = [f"**{spec.name.replace('_', ' ').title()}**"]

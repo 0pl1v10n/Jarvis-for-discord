@@ -237,6 +237,11 @@ AUTO_ACTION_RE = re.compile(
     re.IGNORECASE,
 )
 
+CAPABILITY_RE = re.compile(
+    r"^\s*(?:can|could|are|do|does|is|should)\s+(?:you|jarvis|u)\b",
+    re.IGNORECASE,
+)
+
 EMPTY_REPLIES = (
     "At your service, sir. What do you need?",
     "Jarvis here. How may I help?",
@@ -279,6 +284,11 @@ def strip_trigger(text: str, bot_user=None) -> str:
 
 def looks_like_auto_action(text: str) -> bool:
     return AUTO_ACTION_RE.match(str(text or "")) is not None
+
+
+def is_capability_question(text: str) -> bool:
+    """True for “can you …?”, “are you able to …?” and similar questions."""
+    return CAPABILITY_RE.match(str(text or "")) is not None
 
 
 def is_reply_to_bot(message, bot_user) -> bool:

@@ -341,6 +341,7 @@ async def manage_webhooks(ctx, args):
 
     if operation == "delete":
         await hook.delete(reason=audit_reason(ctx, args.get("reason") or "Webhook deleted"))
+        await ctx.say(f"🗑️ Deleted webhook **{hook.name}**.")
         return sent("Webhook deleted.")
 
     if operation == "edit":
@@ -353,6 +354,7 @@ async def manage_webhooks(ctx, args):
             avatar=avatar or None,
             reason=audit_reason(ctx, "Webhook edited"),
         )
+        await ctx.say(f"✏️ Updated webhook **{hook.name}**.")
         return sent("Webhook edited.")
 
     content = str(args.get("content") or "").strip()
@@ -450,9 +452,11 @@ async def manage_expressions(ctx, args):
         if operation == "delete_emoji":
             name = emoji.name
             await emoji.delete(reason=audit_reason(ctx, "Emoji deleted"))
+            await ctx.say(f"🗑️ Deleted emoji **{name}**.")
             return sent(f"Deleted emoji **{name}**.")
         name = sanitize_emoji_name(args.get("name") or wanted)
         await emoji.edit(name=name, reason=audit_reason(ctx, "Emoji renamed"))
+        await ctx.say(f"✏️ Renamed emoji to `:{name}:`.")
         return sent(f"Renamed emoji to `:{name}:`.")
 
     if operation == "delete_sticker":
@@ -465,6 +469,7 @@ async def manage_expressions(ctx, args):
             return fail("I couldn't find that sticker, sir.")
         name = sticker.name
         await sticker.delete(reason=audit_reason(ctx, "Sticker deleted"))
+        await ctx.say(f"🗑️ Deleted sticker **{name}**.")
         return sent(f"Deleted sticker **{name}**.")
 
     return fail(f"I don't know how to `{operation}` expressions, sir.")
@@ -562,9 +567,11 @@ async def manage_events(ctx, args):
 
     if operation == "delete":
         await event.delete(reason=audit_reason(ctx, "Event deleted"))
+        await ctx.say(f"🗑️ Deleted event **{event.name}**.")
         return sent("Event deleted.")
     if operation == "end":
         await event.end(reason=audit_reason(ctx, "Event ended"))
+        await ctx.say(f"🏁 Ended event **{event.name}**.")
         return sent("Event ended.")
     if operation == "edit":
         kwargs = {}
@@ -583,6 +590,7 @@ async def manage_events(ctx, args):
         if not kwargs:
             return fail("Tell me what to change, sir.")
         await event.edit(**kwargs, reason=audit_reason(ctx, "Event edited"))
+        await ctx.say(f"✏️ Updated event **{event.name}**.")
         return sent("Event edited.")
 
     return fail(f"I don't know how to `{operation}` events, sir.")
@@ -725,6 +733,7 @@ async def manage_automod(ctx, args):
 
     if operation == "delete":
         await rule.delete(reason=audit_reason(ctx, "AutoMod rule deleted"))
+        await ctx.say(f"🗑️ Deleted AutoMod rule **{rule.name}**.")
         return sent("AutoMod rule deleted.")
 
     if operation == "toggle":

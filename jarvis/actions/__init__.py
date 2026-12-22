@@ -21,6 +21,8 @@ from . import economy  # noqa: F401
 from . import giveaways  # noqa: F401
 from . import reminders  # noqa: F401
 from . import utility  # noqa: F401
+from . import diagnostics  # noqa: F401
+from . import guild_settings  # noqa: F401
 from . import voice  # noqa: F401
 from . import games  # noqa: F401
 
@@ -38,6 +40,8 @@ __all__ = [
     "giveaways",
     "reminders",
     "utility",
+    "diagnostics",
+    "guild_settings",
     "voice",
     "games",
 ]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start Jarvis v2.
+"""Start Jarvis v3.
 
 Configuration lives in ``.env`` (see ``.env.example``).  Environment variables
 always override the file.
@@ -31,7 +31,7 @@ async def main() -> int:
         return 1
 
     log.info(
-        "Starting Jarvis v2 with %d configured provider(s); data store: Discord "
+        "Starting Jarvis v3 with %d configured provider(s); data store: Discord "
         "channels (legacy SQLite migration source: %s)",
         len(settings.enabled_providers),
         settings.database_path,

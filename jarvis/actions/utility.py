@@ -31,9 +31,11 @@ from ..util import (
     utcnow,
 )
 from .helpers import (
+    boolean,
     channel_embed,
     fail,
     member_embed,
+    member_summary,
     message_embed,
     ok,
     role_embed,
@@ -69,6 +71,10 @@ INFO_SCHEMA = {
         "message": {"type": "string"},
         "limit": {"type": "integer"},
         "query": {"type": "string"},
+        "display": {
+            "type": "boolean",
+            "description": "Send the visual profile card. Only when the user explicitly asks to see it.",
+        },
     },
     "required": ["action"],
 }
@@ -99,8 +105,10 @@ async def get_info(ctx, args):
         if not isinstance(member, discord.Member):
             return fail("That only works inside a server, sir.")
         if operation == "member":
-            await ctx.say(embed=member_embed(member))
-            return sent("Showed the member.")
+            if boolean(args.get("display")):
+                await ctx.say(embed=member_embed(member))
+                return sent("Showed the member.")
+            return ok(member_summary(member))
         if operation == "avatar":
             embed = discord.Embed(title=f"🖼️ {member.display_name}", colour=member.colour)
             embed.set_image(url=member.display_avatar.url)

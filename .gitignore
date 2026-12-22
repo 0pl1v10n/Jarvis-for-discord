@@ -10,6 +10,8 @@ venv/
 *.db-shm
 *.db-wal
 *.log
+jarvis_usage.json
+jarvis_usage.json.tmp
 token.txt
 serverID.txt
 .DS_Store

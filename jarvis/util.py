@@ -230,6 +230,73 @@ def parse_user_mention(text: str) -> int | None:
 
 
 # ---------------------------------------------------------------------------
+# Mention humanising
+# ---------------------------------------------------------------------------
+
+_USER_MENTION_RE = re.compile(r"<@!?(\d+)>")
+_ROLE_MENTION_RE = re.compile(r"<@&(\d+)>")
+_CHANNEL_MENTION_RE = re.compile(r"<#(\d+)>")
+
+
+def humanize_mentions(
+    text: Any,
+    guild: discord.Guild | None = None,
+    bot_user=None,
+    mentions=None,
+) -> str:
+    """Turn raw Discord mention tokens into names the model can understand.
+
+    ``<@1497…>`` carries no readable information, so a model that only sees the
+    token cannot know who the user meant.  This replaces user, role and channel
+    mentions with ``@Name`` / ``#name``.
+    """
+    value = str(text or "")
+    if not value:
+        return value
+
+    supplied = {
+        getattr(user, "id", 0): getattr(user, "display_name", str(user))
+        for user in (mentions or [])
+        if getattr(user, "id", 0)
+    }
+
+    if guild is None:
+        def dm_user(match: re.Match) -> str:
+            user_id = int(match.group(1))
+            if bot_user is not None and user_id == getattr(bot_user, "id", 0):
+                return f"@{getattr(bot_user, 'display_name', 'Jarvis')}"
+            return f"@{supplied.get(user_id, 'user')}"
+
+        return _USER_MENTION_RE.sub(dm_user, value)
+
+    def user_name(match: re.Match) -> str:
+        user_id = int(match.group(1))
+        if bot_user is not None and user_id == getattr(bot_user, "id", 0):
+            return f"@{getattr(bot_user, 'display_name', 'Jarvis')}"
+        if user_id in supplied:
+            return f"@{supplied[user_id]}"
+        member = guild.get_member(user_id)
+        if member is not None:
+            return f"@{member.display_name}"
+        return f"@member-{user_id}"
+
+    def role_name(match: re.Match) -> str:
+        role_id = int(match.group(1))
+        role = guild.get_role(role_id)
+        return f"@{role.name}" if role is not None else f"@role-{role_id}"
+
+    def channel_name(match: re.Match) -> str:
+        channel_id = int(match.group(1))
+        channel = guild.get_channel_or_thread(channel_id)
+        return f"#{channel.name}" if channel is not None else f"#channel-{channel_id}"
+
+    value = _USER_MENTION_RE.sub(user_name, value)
+    value = _ROLE_MENTION_RE.sub(role_name, value)
+    value = _CHANNEL_MENTION_RE.sub(channel_name, value)
+    return value
+
+
+# ---------------------------------------------------------------------------
 # Fuzzy resolution
 # ---------------------------------------------------------------------------
 
@@ -241,7 +308,10 @@ def _norm(text: Any) -> str:
 def best_match(query: Any, items: Sequence[Any], names) -> Any | None:
     """Pick the best item for a fuzzy name query.
 
-    Exact match, then prefix, then substring, then difflib similarity.
+    Exact match first.  Partial matches are only accepted when they identify a
+    single item; an ambiguous prefix/substring returns ``None`` so the caller
+    can ask which person was meant instead of silently picking the first one
+    from the cache.
     """
     q = _norm(query).lstrip("@").lstrip("#")
     if not q or not items:
@@ -257,12 +327,24 @@ def best_match(query: Any, items: Sequence[Any], names) -> Any | None:
     for item in items:
         if any(_norm(n) == q for n in item_names(item)):
             return item
-    for item in items:
-        if any(_norm(n).startswith(q) for n in item_names(item)):
-            return item
-    for item in items:
-        if any(q in _norm(n) for n in item_names(item)):
-            return item
+
+    for predicate in (
+        lambda name: name.startswith(q),
+        lambda name: q in name,
+    ):
+        matches = [
+            item
+            for item in items
+            if any(predicate(_norm(n)) for n in item_names(item))
+        ]
+        unique: list[Any] = []
+        for item in matches:
+            if item not in unique:
+                unique.append(item)
+        if len(unique) == 1:
+            return unique[0]
+        if len(unique) > 1:
+            return None
 
     scored: list[tuple[float, Any]] = []
     for item in items:
@@ -273,7 +355,59 @@ def best_match(query: Any, items: Sequence[Any], names) -> Any | None:
         if score >= 0.62:
             scored.append((score, item))
     scored.sort(key=lambda pair: pair[0], reverse=True)
-    return scored[0][1] if scored else None
+    if not scored:
+        return None
+    best_score, best_item = scored[0]
+    runner_up = next(
+        (score for score, item in scored[1:] if item is not best_item), 0.0
+    )
+    # Require either a high score or a clear lead over the runner-up.
+    if best_score >= 0.82 and best_score - runner_up >= 0.06:
+        return best_item
+    if best_score >= 0.68 and best_score - runner_up >= 0.15:
+        return best_item
+    return None
+
+
+def match_candidates(query: Any, items: Sequence[Any], names, limit: int = 4) -> list[Any]:
+    """Return several plausible matches so callers can ask “did you mean…?”."""
+    q = _norm(query).lstrip("@").lstrip("#")
+    if not q or not items:
+        return []
+
+    def item_names(item) -> list[str]:
+        try:
+            return [str(n) for n in names(item) if n]
+        except Exception:
+            return []
+
+    found: list[Any] = []
+    for item in items:
+        if any(_norm(n) == q for n in item_names(item)):
+            found.append(item)
+    for predicate in (
+        lambda name: name.startswith(q),
+        lambda name: q in name,
+    ):
+        for item in items:
+            if item in found:
+                continue
+            if any(predicate(_norm(n)) for n in item_names(item)):
+                found.append(item)
+    if len(found) < limit:
+        scored: list[tuple[float, Any]] = []
+        for item in items:
+            if item in found:
+                continue
+            score = max(
+                (difflib.SequenceMatcher(None, q, _norm(n)).ratio() for n in item_names(item)),
+                default=0.0,
+            )
+            if score >= 0.62:
+                scored.append((score, item))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        found.extend(item for _, item in scored)
+    return found[:limit]
 
 
 def member_names(member: discord.abc.User) -> list[str]:
@@ -296,6 +430,9 @@ def resolve_member(guild: discord.Guild | None, value: Any) -> discord.Member | 
     mention = parse_user_mention(text)
     if mention:
         return guild.get_member(mention)
+    alias = re.search(r"(?:member|user)-(\d{15,25})", text)
+    if alias:
+        return guild.get_member(int(alias.group(1)))
     if text.isdigit():
         return guild.get_member(int(text))
 
@@ -314,10 +451,35 @@ def resolve_member(guild: discord.Guild | None, value: Any) -> discord.Member | 
 
 
 async def resolve_member_async(guild: discord.Guild | None, value: Any) -> discord.Member | None:
+    if guild is None or value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+
+    # Mentions and raw IDs are authoritative: fetch the member even when they
+    # are not in the local member cache (large servers often evict them).
+    target_id = parse_user_mention(text)
+    if target_id is None:
+        alias = re.search(r"(?:member|user)-(\d{15,25})", text)
+        if alias:
+            target_id = int(alias.group(1))
+    if target_id is None and text.isdigit():
+        target_id = int(text)
+    if target_id is not None:
+        member = guild.get_member(target_id)
+        if member is not None:
+            return member
+        try:
+            return await guild.fetch_member(target_id)
+        except (discord.HTTPException, discord.NotFound, AttributeError):
+            return None
+
     member = resolve_member(guild, value)
-    if member is not None or guild is None:
+    if member is not None:
         return member
-    query = str(value or "").lstrip("@").strip()
+
+    query = text.lstrip("@").strip()
     if not query:
         return None
     try:
@@ -852,7 +1014,9 @@ __all__ = [
     "parse_channel_link",
     "parse_role_mention",
     "parse_user_mention",
+    "humanize_mentions",
     "best_match",
+    "match_candidates",
     "member_names",
     "resolve_member",
     "resolve_member_async",

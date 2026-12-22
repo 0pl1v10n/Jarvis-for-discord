@@ -27,6 +27,8 @@ class ActionContext:
     channel: Any = None
     author: Any = None
     member: discord.Member | None = None
+    answers_only: bool = False
+    session_seconds: float | None = None
 
     @classmethod
     def from_message(cls, bot: Any, message: Any, command: str = "", images: list[Any] | None = None):
@@ -127,18 +129,36 @@ class ActionContext:
     async def say(self, content: str = "", *, embed: discord.Embed | None = None, **kwargs):
         kwargs.setdefault("allowed_mentions", discord.AllowedMentions.none())
         try:
-            return await self.channel.send(content=content or None, embed=embed, **kwargs)
+            message = await self.channel.send(content=content or None, embed=embed, **kwargs)
         except (discord.HTTPException, AttributeError):
             return None
+        self._note_sent(content, embed)
+        return message
 
     async def reply(self, content: str = "", *, embed: discord.Embed | None = None, **kwargs):
         kwargs.setdefault("allowed_mentions", discord.AllowedMentions.none())
         try:
             if hasattr(self.message, "reply"):
-                return await self.message.reply(content=content or None, embed=embed, **kwargs)
-            return await self.channel.send(content=content or None, embed=embed, **kwargs)
+                message = await self.message.reply(content=content or None, embed=embed, **kwargs)
+                self._note_sent(content, embed)
+                return message
+            return await self.say(content, embed=embed, **kwargs)
         except (discord.HTTPException, AttributeError):
             return await self.say(content, embed=embed, **kwargs)
+
+    def _note_sent(self, content: str, embed: discord.Embed | None) -> None:
+        text = str(content or "").strip()
+        if embed is not None:
+            parts = [getattr(embed, "title", "") or "", getattr(embed, "description", "") or ""]
+            summary = " ".join(part for part in parts if part).strip()
+            text = f"[embed] {summary}".strip()
+        if not text:
+            return
+        try:
+            author = getattr(getattr(self.bot, "user", None), "display_name", "Jarvis")
+            self.memory.note_channel_message(self.guild_id, self.channel_id, author, text)
+        except Exception:
+            pass
 
     async def send_long(self, text: str, *, reply: bool = False) -> None:
         chunks = split_message(text)
@@ -153,7 +173,7 @@ class ActionContext:
         if self.guild is None:
             return (
                 f"Location: direct message\n"
-                f"User: {self.display_name} (id {self.author_id})\n"
+                f"Current speaker: {self.display_name} (id {self.author_id})\n"
                 f"Time (UTC): {discord.utils.utcnow().isoformat()}"
             )
 
@@ -191,7 +211,9 @@ class ActionContext:
         return (
             f"Location: server '{self.guild.name}' (id {self.guild.id}), "
             f"channel #{getattr(self.channel, 'name', 'unknown')}\n"
-            f"User: {self.display_name} (id {self.author_id})\n"
+            f"Current speaker: {self.display_name} (username {self.author}, id {self.author_id})\n"
+            f"Address the current speaker by their own name. Never attribute their message "
+            f"to another member or call them by someone else's name.\n"
             f"User roles: {truncate_text(roles, 500)}\n"
             f"User key permissions: {', '.join(important_perms) or 'none beyond default'}\n"
             f"Server: {self.guild.member_count or '?'} members, "
@@ -206,7 +228,12 @@ class ActionContext:
         )
 
     def recent_channel(self, limit: int = 8) -> list[str]:
-        return self.memory.recent_channel(self.guild_id, self.channel_id, limit=limit)
+        return self.memory.recent_channel(
+            self.guild_id,
+            self.channel_id,
+            limit=limit,
+            seconds=getattr(self, "session_seconds", None),
+        )
 
 
 def truncate_text(text: str, limit: int) -> str:

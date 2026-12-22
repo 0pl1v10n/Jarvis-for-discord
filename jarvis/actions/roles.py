@@ -16,6 +16,7 @@ from .helpers import (
     boolean,
     fail,
     int_between,
+    ok,
     role_hierarchy_error,
     role_or_error,
     sent,
@@ -25,14 +26,14 @@ ROLE_ACTIONS = {
     "list": action(Risk.SAFE),
     "info": action(Risk.SAFE),
     "members": action(Risk.SAFE),
-    "create": action(Risk.MEDIUM, permission="manage_roles", confirm=False),
-    "delete": action(Risk.HIGH, permission="manage_roles", confirm=True),
-    "rename": action(Risk.MEDIUM, permission="manage_roles", confirm=False),
-    "colour": action(Risk.LOW, permission="manage_roles", confirm=False),
-    "hoist": action(Risk.LOW, permission="manage_roles", confirm=False),
-    "mentionable": action(Risk.LOW, permission="manage_roles", confirm=False),
-    "permissions": action(Risk.HIGH, permission="manage_roles", confirm=True),
-    "position": action(Risk.MEDIUM, permission="manage_roles", confirm=False),
+    "create": action(Risk.MEDIUM, permission="manage_roles", bot_permission="manage_roles", confirm=True),
+    "delete": action(Risk.HIGH, permission="manage_roles", bot_permission="manage_roles", confirm=True),
+    "rename": action(Risk.MEDIUM, permission="manage_roles", bot_permission="manage_roles", confirm=True),
+    "colour": action(Risk.LOW, permission="manage_roles", bot_permission="manage_roles", confirm=True),
+    "hoist": action(Risk.LOW, permission="manage_roles", bot_permission="manage_roles", confirm=True),
+    "mentionable": action(Risk.LOW, permission="manage_roles", bot_permission="manage_roles", confirm=True),
+    "permissions": action(Risk.HIGH, permission="manage_roles", bot_permission="manage_roles", confirm=True),
+    "position": action(Risk.MEDIUM, permission="manage_roles", bot_permission="manage_roles", confirm=True),
 }
 
 ROLE_SCHEMA = {
@@ -74,9 +75,8 @@ def _role_line(role: discord.Role) -> str:
     )
 
 
-def _role_edit_error(ctx, role: discord.Role) -> str | None:
-    error = role_hierarchy_error(ctx, role)
-    return error.summary if error is not None else None
+def _role_edit_error(ctx, role: discord.Role):
+    return role_hierarchy_error(ctx, role)
 
 
 @tool(
@@ -106,8 +106,15 @@ async def manage_roles(ctx, args):
         name = str(args.get("name") or "").strip()[:100]
         if len(name) < 1:
             return fail("Give me a name for the new role, sir.")
+        existing = next((r for r in guild.roles if r.name.casefold() == name.casefold()), None)
+        if existing is not None:
+            return ok(f"A role named **{existing.name}** already exists.")
         if not guild.me or not guild.me.guild_permissions.manage_roles:
-            return fail("I need the **Manage Roles** permission to create roles, sir.")
+            return fail(
+                "I need the **Manage Roles** permission to create roles, sir. "
+                "Grant it to my role and try again.",
+                terminal=True,
+            )
         permissions = parse_permissions(args.get("permissions")) if args.get("permissions") else None
         colour = parse_colour(args.get("colour"), discord.Colour.default())
         try:
@@ -163,7 +170,7 @@ async def manage_roles(ctx, args):
 
     hierarchy = _role_edit_error(ctx, role)
     if hierarchy:
-        return fail(hierarchy)
+        return hierarchy
 
     if operation == "delete":
         name = role.name

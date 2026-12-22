@@ -27,6 +27,7 @@ from .types import (
     ProviderError,
     ToolSchema,
 )
+from .usage import UsageTracker
 
 log = logging.getLogger(__name__)
 
@@ -64,13 +65,16 @@ class ModelRouter:
         settings: Settings,
         session: aiohttp.ClientSession,
         providers: dict[str, BaseProvider] | None = None,
+        usage: UsageTracker | None = None,
     ):
         self.settings = settings
         self.session = session
         self.providers: dict[str, BaseProvider] = providers or {}
         self.targets: list[ModelTarget] = []
         self.states: dict[str, TargetState] = {}
+        self.discovered: dict[str, list[str]] = {}
         self.current_index = 0
+        self.usage = usage
         self._lock = asyncio.Lock()
 
         if not self.providers:
@@ -83,6 +87,7 @@ class ModelRouter:
         discovered: dict[str, list[str]] = {}
         if discover:
             await self._discover(discovered)
+        self.discovered = discovered
         self.targets = self._build_targets(discovered)
         for target in self.targets:
             self.states.setdefault(target.label, TargetState())
@@ -192,6 +197,60 @@ class ModelRouter:
             return target
         raise ValueError(f"Unknown provider/model: {provider}:{model}")
 
+    def set_disabled(self, provider: str, model: str, disabled: bool) -> TargetState:
+        """Enable or disable one model without restarting the bot."""
+        for target in self.targets:
+            if target.provider.lower() == provider.lower() and target.model == model:
+                state = self.states.setdefault(target.label, TargetState())
+                state.disabled = bool(disabled)
+                if not disabled:
+                    state.cooldown_until = 0.0
+                    state.failures = 0
+                return state
+        raise ValueError(f"Unknown model: {provider}:{model}")
+
+    def reset(self, provider: str, model: str) -> TargetState:
+        """Clear a model's failure counter and cooldown."""
+        for target in self.targets:
+            if target.provider.lower() == provider.lower() and target.model == model:
+                state = self.states.setdefault(target.label, TargetState())
+                state.disabled = False
+                state.cooldown_until = 0.0
+                state.failures = 0
+                state.last_error = ""
+                return state
+        raise ValueError(f"Unknown model: {provider}:{model}")
+
+    def available(self) -> list[dict[str, object]]:
+        """Every configured model, including ones not in the active chain."""
+        rows: list[dict[str, object]] = []
+        seen: set[tuple[str, str]] = set()
+
+        def add(provider_name: str, model: str, *, discovered: bool) -> None:
+            key = (provider_name.lower(), model)
+            if key in seen:
+                return
+            seen.add(key)
+            rows.append(
+                {
+                    "provider": provider_name,
+                    "model": model,
+                    "discovered": discovered,
+                }
+            )
+
+        for target in self.targets:
+            add(target.provider, target.model, discovered=False)
+        for config in self.settings.providers:
+            if not config.configured:
+                continue
+            for model in config.models:
+                add(config.name, model, discovered=False)
+            for model in self.discovered.get(config.name, []):
+                add(config.name, model, discovered=True)
+        return rows
+
+
     # -- generation --------------------------------------------------------
     async def chat(
         self,
@@ -248,6 +307,7 @@ class ModelRouter:
                 continue
 
             try:
+                started = time.perf_counter()
                 response = await provider.chat(
                     target.model,
                     system,
@@ -257,6 +317,8 @@ class ModelRouter:
                     max_tokens=max_tokens,
                 )
             except ProviderError as exc:
+                elapsed_ms = (time.perf_counter() - started) * 1000
+                self._record_usage(target, ok=False, latency_ms=elapsed_ms, error=exc.short())
                 self._record_failure(target, state, exc)
                 attempts.append((target.label, exc.short(), target.provider))
                 log.warning("Model %s failed: %s", target.label, exc.short())
@@ -283,7 +345,11 @@ class ModelRouter:
                     continue
                 continue
             except Exception as exc:  # defensive: provider bugs become failover
+                elapsed_ms = (time.perf_counter() - started) * 1000
                 wrapped = ProviderError(f"{type(exc).__name__}: {exc}", retryable=True)
+                self._record_usage(
+                    target, ok=False, latency_ms=elapsed_ms, error=wrapped.short()
+                )
                 self._record_failure(target, state, wrapped)
                 attempts.append((target.label, wrapped.short(), target.provider))
                 log.exception("Unexpected provider error on %s", target.label)
@@ -303,6 +369,15 @@ class ModelRouter:
                 continue
 
             # Success: stick with this model next time.
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            self._record_usage(
+                target,
+                ok=True,
+                latency_ms=elapsed_ms,
+                prompt_tokens=response.usage.prompt_tokens,
+                completion_tokens=response.usage.completion_tokens,
+                total_tokens=response.usage.total_tokens,
+            )
             state.failures = 0
             state.cooldown_until = 0.0
             state.last_error = ""
@@ -321,6 +396,33 @@ class ModelRouter:
         if on_event is not None:
             await _emit(on_event, {"type": "all_failed", "attempts": attempts})
         raise AllModelsFailed(attempts)
+
+    def _record_usage(
+        self,
+        target: ModelTarget,
+        *,
+        ok: bool,
+        latency_ms: float,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+        error: str = "",
+    ) -> None:
+        if self.usage is None:
+            return
+        try:
+            self.usage.record(
+                provider=target.provider,
+                model=target.model,
+                ok=ok,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                latency_ms=latency_ms,
+                error=error,
+            )
+        except Exception:
+            log.debug("Could not record AI usage", exc_info=True)
 
     def _peek_next(self, index: int) -> ModelTarget | None:
         for offset in range(1, len(self.targets)):

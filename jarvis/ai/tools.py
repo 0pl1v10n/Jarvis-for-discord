@@ -28,6 +28,10 @@ class Risk(IntEnum):
 class ActionMeta:
     risk: Risk = Risk.SAFE
     permission: str | tuple[str, ...] | None = None
+    # Permission the bot itself must hold before trying.  This is separate from
+    # ``permission`` because the person asking and the bot often need different
+    # flags (for example DMing a member needs no bot permission).
+    bot_permission: str | tuple[str, ...] | None = None
     confirm: bool | None = None
     approval: bool | None = None
     description: str = ""
@@ -46,19 +50,48 @@ class ToolResult:
     ok: bool = True
     summary: str = ""
     visible: bool = False
+    # True when the tool already posted a message to Discord itself.  The agent
+    # must not post the model's final text afterwards or the user sees two
+    # replies for one request.
+    sent: bool = False
+    # True when the result is a final, non-retryable answer (a permission
+    # denial or a clarification).  The agent relays it verbatim and stops.
+    terminal: bool = False
     data: dict[str, Any] | None = None
 
     @classmethod
-    def success(cls, summary: str, *, visible: bool = False, data: dict | None = None) -> "ToolResult":
-        return cls(ok=True, summary=summary, visible=visible, data=data)
+    def success(
+        cls,
+        summary: str,
+        *,
+        visible: bool = False,
+        sent: bool = False,
+        terminal: bool = False,
+        data: dict | None = None,
+    ) -> "ToolResult":
+        return cls(
+            ok=True,
+            summary=summary,
+            visible=visible,
+            sent=sent,
+            terminal=terminal,
+            data=data,
+        )
 
     @classmethod
-    def error(cls, summary: str, *, visible: bool = True) -> "ToolResult":
-        return cls(ok=False, summary=summary, visible=visible)
+    def error(
+        cls, summary: str, *, visible: bool = True, terminal: bool = False
+    ) -> "ToolResult":
+        return cls(ok=False, summary=summary, visible=visible, terminal=terminal)
+
+    @classmethod
+    def denied(cls, summary: str) -> "ToolResult":
+        """A deterministic refusal that must be relayed without rewriting."""
+        return cls(ok=False, summary=summary, visible=True, terminal=True)
 
     @classmethod
     def done(cls, summary: str = "Done.") -> "ToolResult":
-        return cls(ok=True, summary=summary, visible=True)
+        return cls(ok=True, summary=summary, visible=True, sent=True)
 
 
 Handler = Callable[[Any, dict[str, Any]], Awaitable[ToolResult | str | None]]
@@ -182,6 +215,7 @@ def action(
     risk: Risk,
     *,
     permission: str | tuple[str, ...] | None = None,
+    bot_permission: str | tuple[str, ...] | None = None,
     confirm: bool | None = None,
     approval: bool | None = None,
     description: str = "",
@@ -191,6 +225,7 @@ def action(
     return ActionMeta(
         risk=risk,
         permission=permission,
+        bot_permission=bot_permission,
         confirm=confirm,
         approval=approval,
         description=description,

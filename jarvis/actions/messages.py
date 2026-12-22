@@ -180,12 +180,14 @@ async def manage_message(ctx, args):
         if message.author.id != ctx.bot.user.id:
             return fail("I can only edit my own messages, sir.")
         await message.edit(content=truncate(content, 2000))
+        await ctx.say("✏️ Message edited.")
         return sent("Message edited.")
 
     if operation == "delete":
         if message.author.id != ctx.bot.user.id and not ctx.can("manage_messages"):
             return fail("You need manage messages to delete that, sir.")
         await message.delete()
+        await ctx.say("🗑️ Message deleted.")
         return sent("Message deleted.")
 
     if operation in {"pin", "unpin"}:
@@ -193,6 +195,7 @@ async def manage_message(ctx, args):
             await message.pin(reason=audit_reason(ctx, "Message pinned"))
         else:
             await message.unpin(reason=audit_reason(ctx, "Message unpinned"))
+        await ctx.say(f"📌 Message {operation}ned.")
         return sent(f"Message {operation}ned.")
 
     if operation == "react":
@@ -200,6 +203,7 @@ async def manage_message(ctx, args):
         if not emoji:
             return fail("Tell me which emoji to react with, sir.")
         await message.add_reaction(emoji)
+        await ctx.say(f"✅ Reacted with {emoji}.")
         return sent(f"Reacted with {emoji}.")
 
     if operation == "unreact":
@@ -209,6 +213,7 @@ async def manage_message(ctx, args):
             await message.remove_reaction(emoji, ctx.author)
         else:
             await message.clear_reactions()
+        await ctx.say("🧹 Removed reactions.")
         return sent("Reactions removed.")
 
     if operation == "info":

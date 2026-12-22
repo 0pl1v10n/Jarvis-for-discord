@@ -1,4 +1,4 @@
-# Jarvis v2 🤵
+# Jarvis v3 🤵
 
 A Gemini-first Discord bot that runs your whole server through natural language.
 Instead of a fixed command menu, Jarvis exposes a large registry of audited
@@ -7,7 +7,9 @@ games, and more) to an AI agent. You talk; it plans and executes — with
 permission checks, confirmations, and approvals around anything destructive.
 
 Jarvis is a from-scratch rewrite of the v1 bot. v1 inspired the tone; none of
-its command structure is required to use v2.
+its command structure is required to use v3. Version 3 adds isolated
+multi-server configuration, a local web control panel with usage graphs, and a
+much more honest permission/error story.
 
 ```
 "hey jarvis, lock #general and tell everyone why"
@@ -18,15 +20,44 @@ its command structure is required to use v2.
 
 ---
 
+## What's new in v3
+
+- A local **web control panel** with token-usage graphs, model health, per-server
+  settings, and recent logs.
+- **Per-server isolation** for auto-action behaviour, session length, log and
+  approval channels, moderator/admin roles, and the game category.
+- **Better permission failures**: Jarvis checks its own permissions first,
+  reports the actual missing permission, names the target it resolved, and
+  suggests close matches instead of failing vaguely.
+- **Consent before mutation**: nickname and role changes confirm the resolved
+  member and the exact change.
+- **Response ownership**: a tool that already posted a message does not get
+  repeated by the model, and deterministic denials are not rewritten.
+- **New `diagnose` and `guild_settings` tools**, plus session-aware follow-ups and
+  cleaner mention handling.
+- **Read-only member lookups return text** unless you explicitly ask for a card.
+
+---
+
 ## Highlights
 
 - **Gemini-first, never Gemini-only.** Automatic failover across every
   configured provider and model. When a model is rate-limited, missing, or
   hanging, Jarvis transparently switches to the next one — even a different
   provider.
-- **25 tool groups / 246 actions.** One coherent action registry with per-action
+- **27 tool groups / 259 actions.** One coherent action registry with per-action
   risk levels, Discord permission checks, confirmation prompts, moderator
   approval, and audit logging.
+- **Local web control panel.** A dependency-free dashboard at
+  `http://127.0.0.1:8787` with token-usage graphs, live model health, per-server
+  settings, and recent logs. It binds to localhost by default and can be locked
+  with a token.
+- **Multi-server isolation.** Config, log channels, approval channels, roles,
+  session length, and auto-action behaviour are stored per server. Friends'
+  servers no longer inherit the home server's moderation defaults.
+- **Honest permission failures.** Jarvis checks its own Discord permissions
+  before trying, reports the real missing permission, names the target it
+  resolved, and suggests close matches when a name is ambiguous.
 - **1,379 wake phrases.** Built from greetings, names, titles, and suffixes, plus
   mentions, replies, and special phrases.
 - **14 minigames**, all interactive in-channel: Rock Paper Scissors, Coin Flip,
@@ -55,7 +86,7 @@ its command structure is required to use v2.
 Install dependencies:
 
 ```bash
-cd v2
+cd v3
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -94,7 +125,7 @@ $EDITOR .env
 
 Real environment variables always win. Jarvis also loads `.env` from the
 project root and the legacy `v1/ai/gemini/.env`; the token can come from
-`v2/token.txt` or `v1/token.txt`, and `GUILD_ID` from `serverID.txt`.
+`v3/token.txt` or `v1/token.txt`, and `GUILD_ID` from `serverID.txt`.
 
 ### Minimum
 
@@ -103,6 +134,22 @@ DISCORD_TOKEN=...          # or token.txt
 GUILD_ID=...               # optional guild-scoped command sync
 GEMINI_API_KEY=...         # or inherit from the environment / v1 config
 ```
+
+### Web control panel
+
+```dotenv
+JARVIS_WEB_ENABLED=true
+JARVIS_WEB_HOST=127.0.0.1
+JARVIS_WEB_PORT=8787
+# Set a long random value before exposing the panel beyond localhost.
+JARVIS_WEB_TOKEN=
+```
+
+Open `http://127.0.0.1:8787` after startup. If `JARVIS_WEB_TOKEN` is set, the
+first visit asks for it and then stores an `HttpOnly`, `SameSite=Strict` cookie.
+Jarvis refuses to bind to a non-loopback address without a token. Usage history
+is written to `jarvis_usage.json` (override with `JARVIS_USAGE_PATH`); it holds
+counts and model names only, never message content.
 
 ### Recommended Gemini settings
 
@@ -179,6 +226,8 @@ PROVIDERS_JSON=[{"name":"nvidia","kind":"openai","base_url":"https://integrate.a
   failure, retries on the next message, and recovers automatically.
 - `/status` shows the chain, the current model, cooldowns, and last errors.
 - `/model <provider> <model>` pins a model for managers/owners.
+- The web panel shows the same health, can pin a model, disable/enable one, or
+  clear its cooldown without restarting the bot.
 
 ---
 
@@ -204,9 +253,13 @@ Jarvis also responds to:
 - any of **1,379** generated phrases (`/phrases` lists a sample)
 
 A wake phrase starts a short conversational session. Once engaged, follow-ups can
-omit the name until `JARVIS_SESSION_SECONDS` expires. Set
+omit the name until the session expires. The default is
+`JARVIS_SESSION_SECONDS=240`; each server can override its own value from the web
+panel or by asking Jarvis to change its guild settings. Set
 `AUTO_ACTION_WITHOUT_WAKE=false` if you want actions to require an explicit wake
-word or mention every time.
+word or mention every time. In a multi-server deployment the environment value
+applies only to the home server; other servers stay mention-driven until their
+own setting is changed.
 
 ---
 
@@ -271,6 +324,8 @@ The natural-language agent can call any of these tool groups
 | `play_game` | launch any minigame and record results |
 | `game_stats` | per-user stats and leaderboards |
 | `get_info` | members, channels, roles, server, avatar/banner, emojis, boosters, bans, invites, audit log, permissions, messages |
+| `diagnose` | overview, permissions, hierarchy, channel access, AI health, last action |
+| `guild_settings` | show or change per-server auto actions, session length, log/approval channels, mod/admin roles, game category |
 | `utility` | ping, uptime, time, math, encoding, passwords, UUIDs, weather, define, search, translate, summarize, rewrite, explain |
 
 ---
@@ -289,11 +344,17 @@ Every action declares a risk level:
 
 - The requester must have the matching Discord permission (or be owner/admin).
 - Destructive actions ask for an explicit confirmation first (buttons or a plain
-  “yes”).
+  “yes”). Role changes and nickname changes always confirm the resolved target
+  and the exact change.
+- Jarvis also checks its own permissions before attempting a Discord call. If it
+  cannot do something, it names the missing permission and the remedy instead of
+  retrying blindly or pretending it worked.
+- If a member or role name is ambiguous, Jarvis lists the closest matches rather
+  than acting on the wrong target.
 - If the requester lacks permission, a qualified moderator/administrator can
   approve the request instead of executing it immediately.
-- Every action is written to the audit table. If `LOG_CHANNEL_ID` is set, a
-  human-readable copy is posted there too.
+- Every action is written to the audit table. If a log channel is configured for
+  that server, a human-readable copy is posted there too.
 - Jarvis never grants itself permissions or acts outside its own Discord role
   hierarchy.
 
@@ -330,7 +391,7 @@ leave it blank for global sync (which Discord can take a while to propagate).
 ## Running
 
 ```bash
-cd v2
+cd v3
 python run.py
 ```
 
@@ -351,16 +412,16 @@ systemd unit:
 
 ```ini
 [Unit]
-Description=Jarvis v2 Discord bot
+Description=Jarvis v3 Discord bot
 After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/laurence/Projects/Jarvis/v2
-ExecStart=/home/laurence/Projects/Jarvis/v2/.venv/bin/python run.py
+WorkingDirectory=/home/laurence/Projects/Jarvis/v3
+ExecStart=/home/laurence/Projects/Jarvis/v3/.venv/bin/python run.py
 Restart=always
 RestartSec=5
-EnvironmentFile=/home/laurence/Projects/Jarvis/v2/.env
+EnvironmentFile=/home/laurence/Projects/Jarvis/v3/.env
 
 [Install]
 WantedBy=multi-user.target
@@ -368,7 +429,40 @@ WantedBy=multi-user.target
 
 ---
 
-## Data storage (Discord channels)
+## Web control panel
+
+The panel is a single local page with no external scripts, fonts, or chart
+libraries. Start the bot and open `http://127.0.0.1:8787`.
+
+It shows:
+
+- **Usage graphs** — tokens and requests over 1 hour, 6 hours, 24 hours, or
+  7 days, plus a per-model breakdown. Counts survive restarts in
+  `jarvis_usage.json`.
+- **Live model health** — the active chain, the current model, cooldowns,
+  failure counts, and last error. Pin a model, disable or enable one, or clear
+  a cooldown without restarting.
+- **Available models** — every configured and auto-discovered model, with
+  search and a one-click “Use” button.
+- **Per-server settings** — auto actions without a wake word, follow-up session
+  length, log and approval channels, moderator/admin roles, and the game
+  category. Each server has its own values.
+- **Recent logs** — the last few hundred log lines with a level filter.
+
+Security defaults:
+
+- binds to `127.0.0.1` only;
+- refuses to bind to a non-loopback address without `JARVIS_WEB_TOKEN`;
+- token-protected requests use an `HttpOnly`, `SameSite=Strict` cookie;
+- mutating requests require a custom header, which blocks simple cross-site
+  form posts;
+- the panel never returns API keys or tokens.
+
+For remote access, keep the bind address on localhost and use an SSH tunnel or a
+reverse proxy with its own authentication. Do not expose the port directly to the
+internet.
+
+---
 
 Jarvis does not keep a local database. It creates a private category in each
 server and lazily creates one text channel per data domain the first time that
@@ -418,35 +512,7 @@ own role is granted access.
 
 ---
 
-## Architecture
-
-```
-v2/
-├── run.py                    # entry point
-├── jarvis/
-│   ├── bot.py                # client lifecycle, message intake, audit
-│   ├── config.py             # env, provider presets, legacy secret lookup
-│   ├── triggers.py           # wake-phrase generation and matching
-│   ├── memory.py             # per-channel conversation memory
-│   ├── context.py            # ActionContext shared by chat + slash
-│   ├── permissions.py        # risk → permission policy
-│   ├── confirmations.py      # confirm / approve buttons and chat replies
-│   ├── runner.py             # validates and executes registered actions
-│   ├── database.py           # Discord channel-backed data store
-│   ├── slash.py              # optional slash commands
-│   ├── ai/
-│   │   ├── agent.py          # tool-calling loop
-│   │   ├── router.py         # model discovery, health, failover
-│   │   ├── prompt.py         # system prompt
-│   │   ├── tools.py          # action schemas / registry
-│   │   └── providers/        # gemini, openai-compatible, anthropic
-│   ├── actions/              # member, structure, messages, server, …
-│   ├── minigames/            # registry + 14 interactive games
-│   └── features/             # passive event features and periodic jobs
-└── requirements.txt
-```
-
-### Design notes
+## Design notes
 
 - **Natural language is the interface.** Slash commands are thin wrappers around
   the same `ActionContext`; new capabilities only need to be registered once.
@@ -461,6 +527,12 @@ v2/
   JSON snapshots by a background flusher.
 - **Persistent views use stable custom IDs** (`jarvis:ticket:*`,
   `jarvis:giveaway:<id>:enter`) and are re-registered on startup.
+- **Server state is keyed by guild.** Per-guild config is stored in the guild's
+  own config domain, so a home-server default cannot leak into a friend's
+  server. The environment values are defaults for the home server only.
+- **The web panel reads the same state the bot uses.** It does not keep a second
+  source of truth: model health comes from the router, guild settings from the
+  config store, and usage from the router's per-request accounting.
 
 ---
 
@@ -468,12 +540,15 @@ v2/
 
 | Symptom | Fix |
 | --- | --- |
-| `No Discord token found` | Set `DISCORD_TOKEN` or create `v2/token.txt`. |
+| `No Discord token found` | Set `DISCORD_TOKEN` or create `v3/token.txt`. |
 | `No AI provider configured` | Set `GEMINI_API_KEY` or another provider key. |
 | Bot ignores messages | Enable **Message Content** intent; use a wake phrase or mention. |
 | `PrivilegedIntentsRequired` | Enable **Server Members** intent (and Presence if enabled). |
 | Commands missing | Set `GUILD_ID` and restart; allow time for global sync. |
-| A model always times out | It is cooled down automatically; check `/status`. Pin a known-good model with `/model`. |
+| Web panel won't start | Check `JARVIS_WEB_PORT`; the default is `8787`. If binding beyond localhost, set `JARVIS_WEB_TOKEN`. |
+| Web panel says unauthorized | Open `http://127.0.0.1:8787/?token=YOUR_TOKEN` once, or clear the `jarvis_web` cookie. |
+| Usage graphs are empty | They fill as the router handles requests; history is saved to `jarvis_usage.json` every few requests. |
+| A model always times out | It is cooled down automatically; check `/status` or the web panel. Pin a known-good model with `/model`. |
 | `404 model not found` | The model ID was retired; remove it from `GEMINI_MODELS`. |
 | Voice won't play | Install `ffmpeg`, `PyNaCl`, and optionally `yt-dlp`. |
 | Empty replies | Router treats empty `MAX_TOKENS` responses as failures and tries the next model. |

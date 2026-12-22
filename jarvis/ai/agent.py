@@ -7,7 +7,7 @@ import logging
 import discord
 
 from ..runner import ActionRunner
-from ..util import split_message
+from ..util import split_message, truncate
 from .prompt import build_simple_system, build_system_prompt
 from .router import ModelRouter
 from .tools import REGISTRY, ToolRegistry
@@ -32,14 +32,22 @@ class JarvisAgent:
             return None
 
         messages: list[ChatMessage] = []
-        for turn in self.memory.history(ctx.guild_id, ctx.channel_id, ctx.author_id):
+        for turn in self.memory.history(
+            ctx.guild_id,
+            ctx.channel_id,
+            ctx.author_id,
+            seconds=getattr(ctx, "session_seconds", None),
+        ):
             messages.append(ChatMessage(role=turn.role, content=turn.content))
         messages.append(ChatMessage(role="user", content=text, images=images or []))
 
         system = build_system_prompt(ctx, self.settings, self.registry)
         schemas = self.registry.schemas()
-        visible_tools = 0
         executed_tools = 0
+        sent_any = False
+        last_result = None
+        action_notes: list[str] = []
+        terminal_result = None
 
         async def on_event(event: dict) -> None:
             await self._handle_router_event(ctx, event)
@@ -68,8 +76,11 @@ class JarvisAgent:
                 for call in response.tool_calls[:6]:
                     executed_tools += 1
                     result = await self._run_tool(ctx, call)
-                    if result.visible:
-                        visible_tools += 1
+                    last_result = result
+                    if result.sent:
+                        sent_any = True
+                    if result.summary:
+                        action_notes.append(f"{call.name}: {truncate(result.summary, 300)}")
                     messages.append(
                         ChatMessage(
                             role="tool",
@@ -78,28 +89,72 @@ class JarvisAgent:
                             tool_name=call.name,
                         )
                     )
+                    if result.terminal:
+                        terminal_result = result
+                        break
+                if terminal_result is not None:
+                    break
                 continue
 
             final = (response.text or "").strip()
+
+            # A tool already posted its own message. Sending the model's final
+            # text as well is how one request produced two replies.
+            if sent_any:
+                self._remember(ctx, text, None, action_notes)
+                return ""
+
             if final:
-                self.memory.add_user(ctx.guild_id, ctx.channel_id, ctx.author_id, text)
-                self.memory.add_assistant(ctx.guild_id, ctx.channel_id, ctx.author_id, final)
+                self._remember(ctx, text, final, action_notes)
                 return final
 
-            # The model may return an empty message after a tool call. If the
-            # tools already spoke for themselves, stay quiet; otherwise say done.
-            if executed_tools and visible_tools:
-                self.memory.add_user(ctx.guild_id, ctx.channel_id, ctx.author_id, text)
-                return None
+            # The model may return an empty message after a tool call. Relay the
+            # tool's own summary when it was not posted automatically (for
+            # example an information lookup or a no-op), otherwise say done.
+            if executed_tools:
+                if (
+                    last_result is not None
+                    and last_result.summary
+                    and not last_result.sent
+                ):
+                    self._remember(ctx, text, last_result.summary, action_notes)
+                    return last_result.summary
+                final = "Done, sir."
+                self._remember(ctx, text, final, action_notes)
+                return final
             final = "Done, sir."
-            self.memory.add_user(ctx.guild_id, ctx.channel_id, ctx.author_id, text)
-            self.memory.add_assistant(ctx.guild_id, ctx.channel_id, ctx.author_id, final)
+            self._remember(ctx, text, final, action_notes)
+            return final
+
+        if terminal_result is not None:
+            final = (terminal_result.summary or "").strip() or "I can't do that, sir."
+            self._remember(ctx, text, final, action_notes)
             return final
 
         fallback = "I got as far as I could, sir. Ask me to continue if you'd like."
-        self.memory.add_user(ctx.guild_id, ctx.channel_id, ctx.author_id, text)
-        self.memory.add_assistant(ctx.guild_id, ctx.channel_id, ctx.author_id, fallback)
+        self._remember(ctx, text, fallback, action_notes)
         return fallback
+
+    def _remember(
+        self,
+        ctx,
+        user_text: str,
+        assistant_text: str | None,
+        action_notes: list[str],
+    ) -> None:
+        """Store the turn, including what tools actually did.
+
+        Without the action note the model forgets it just posted a profile or
+        changed a nickname, which is how it later denies having mentioned a
+        member at all.
+        """
+        self.memory.add_user(ctx.guild_id, ctx.channel_id, ctx.author_id, user_text)
+        content = str(assistant_text or "").strip()
+        if action_notes:
+            note = "Actions I took this turn: " + "; ".join(action_notes)
+            content = f"{note}\n{content}".strip() if content else note
+        if content:
+            self.memory.add_assistant(ctx.guild_id, ctx.channel_id, ctx.author_id, content)
 
     async def _run_tool(self, ctx, call: ToolCall):
         spec = self.registry.get(call.name)

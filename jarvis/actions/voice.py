@@ -282,11 +282,13 @@ async def manage_voice(ctx, args):
         if not voice.is_playing():
             return fail("Nothing is playing, sir.")
         voice.pause()
+        await ctx.say("⏸️ Paused playback.")
         return sent("Paused.")
     if operation == "resume":
         if not voice.is_paused():
             return fail("Playback isn't paused, sir.")
         voice.resume()
+        await ctx.say("▶️ Resumed playback.")
         return sent("Resumed.")
     if operation == "skip":
         if state.current is None:

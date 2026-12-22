@@ -230,6 +230,7 @@ async def manage_community(ctx, args):
             return fail("Tell me the reaction role ID or emoji, sir.")
         if not ctx.db.remove_reaction_role(guild_id, identifier):
             return fail("I couldn't find that reaction role, sir.")
+        await ctx.say("🗑️ Reaction role removed.")
         return sent("Reaction role removed.")
 
     if operation == "list_reaction_roles":

@@ -1,7 +1,7 @@
-"""Configuration for Jarvis v2.
+"""Configuration for Jarvis v3.
 
 Everything is environment-driven.  The loader is deliberately forgiving: it
-looks for ``.env`` files in the project root, in ``v2`` and (for convenience
+looks for ``.env`` files in the project root, in ``v3`` and (for convenience
 when upgrading) in the old ``v1/ai/gemini`` location.  Real environment
 variables always win because ``load_dotenv`` is called with ``override=False``.
 """
@@ -20,7 +20,7 @@ from dotenv import load_dotenv
 # ---------------------------------------------------------------------------
 
 PACKAGE_DIR = Path(__file__).resolve().parent
-BASE_DIR = PACKAGE_DIR.parent  # .../v2
+BASE_DIR = PACKAGE_DIR.parent  # .../v3
 ROOT_DIR = BASE_DIR.parent  # .../Jarvis
 
 for candidate in (
@@ -342,6 +342,13 @@ class Settings:
     data_category_name: str
     data_flush_seconds: float
     log_level: str
+    usage_path: Path
+
+    # Web control panel
+    web_enabled: bool
+    web_host: str
+    web_port: int
+    web_token: str
 
     # AI behaviour
     providers: list[ProviderConfig]
@@ -414,6 +421,13 @@ def load_settings() -> Settings:
         or "Jarvis Data",
         data_flush_seconds=float(_env("JARVIS_DATA_FLUSH_SECONDS", default="2") or 2),
         log_level=_env("LOG_LEVEL", default="INFO").upper(),
+        usage_path=Path(
+            _env("JARVIS_USAGE_PATH", default=str(BASE_DIR / "jarvis_usage.json"))
+        ).expanduser(),
+        web_enabled=_bool(_env("JARVIS_WEB_ENABLED", default="true"), True),
+        web_host=_env("JARVIS_WEB_HOST", default="127.0.0.1"),
+        web_port=_int(_env("JARVIS_WEB_PORT"), 8787),
+        web_token=_env("JARVIS_WEB_TOKEN"),
         providers=providers,
         model_chain=chain,
         ai_temperature=float(_env("AI_TEMPERATURE", default="0.7") or 0.7),
@@ -441,7 +455,7 @@ def require_runtime_settings(settings: Settings) -> None:
     """Raise a helpful error when the minimum configuration is missing."""
     if not settings.token:
         raise RuntimeError(
-            "No Discord token found. Put DISCORD_TOKEN=... in v2/.env, or create v2/token.txt."
+            "No Discord token found. Put DISCORD_TOKEN=... in v3/.env, or create v3/token.txt."
         )
     if not settings.enabled_providers:
         raise RuntimeError(
